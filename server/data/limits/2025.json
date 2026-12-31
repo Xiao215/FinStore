@@ -1,0 +1,40 @@
+{
+  "year": 2025,
+  "published": true,
+  "checked": "2026-11-16",
+  "sources": {
+    "US.limits": "IRS Notice 2024-80 (plan and IRA limits); Rev. Proc. 2024-25 (HSA)",
+    "US.tax": "IRS Rev. Proc. 2024-40 as amended by P.L. 119-21",
+    "CA.limits": "CRA, MP, DB, RRSP, DPSP, ALDA, TFSA limits and YMPE; Income Tax Act s. 146.6 (FHSA)",
+    "CA.tax": "CRA line 33099; Income Tax Act ss. 38 and 118.1. The lowest federal rate changed part-way through 2025, so the donation credit on the first $200 is left unpublished."
+  },
+  "US": {
+    "limits": {
+      "electiveDeferral": 23500,
+      "catchUp50": 7500,
+      "catchUp60to63": 11250,
+      "total415c": 70000,
+      "ira": 7000,
+      "iraCatchUp50": 1000,
+      "hsaSelf": 4300,
+      "hsaFamily": 8550,
+      "hsaCatchUp55": 1000
+    },
+    "tax": {
+      "standardSingle": 15750, "standardJoint": 31500, "standardHead": 23625,
+      "saltCap": 40000, "saltPhaseoutFrom": 500000, "medicalFloor": 0.075, "studentLoanInterestMax": 2500
+    }
+  },
+  "CA": {
+    "limits": {
+      "tfsaAnnual": 7000,
+      "rrspDollarLimit": 32490,
+      "fhsaAnnual": 8000,
+      "fhsaLifetime": 40000
+    },
+    "tax": {
+      "inclusionRate": 0.5, "medicalPct": 0.03, "medicalFixed": 2834,
+      "donationLowRate": null, "donationHighRate": 0.29, "donationTopRate": 0.33
+    }
+  }
+}

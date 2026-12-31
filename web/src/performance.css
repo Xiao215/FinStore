@@ -1,0 +1,74 @@
+/* Investment performance and target allocation (web/src/performance.jsx).
+   Tokens from theme.css only, so both themes come for free. Cards, stat cells,
+   progress bars, tables, the segmented control and the inputs are theme.css's
+   own; what is here is layout, plus the few marks this view has that no other
+   page does — a drift readout and a list of trades. */
+
+/* ---------- performance ---------- */
+
+.perf-head { flex-wrap: wrap; gap: 10px; margin-bottom: 6px; }
+.perf-window { margin-bottom: 4px; font-variant-numeric: tabular-nums; }
+
+/* Five figures that belong together, read left to right: money in, what the
+   market did, how much of that was paid out, then the two rates. */
+.perf-stats {
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 18px;
+  margin: 12px 0 14px;
+}
+@media (max-width: 1100px) { .perf-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .perf-stats { grid-template-columns: 1fr 1fr; } }
+.perf-stats .stat-value { font-size: 22px; font-variant-numeric: tabular-nums; }
+.perf-stats .stat-value.up { color: var(--good-text); }
+.perf-stats .stat-value.down { color: var(--bad-text); }
+/* A refusal sits where the number would, and reads as a sentence, not a footnote. */
+.perf-stats .stat-delta { line-height: 1.45; margin-top: 2px; }
+
+/* The account table scrolls sideways on a phone rather than squeezing six
+   columns of money into 375 pixels. */
+.perf-table-wrap { overflow-x: auto; margin: 0 -4px; }
+.perf-table { min-width: 620px; }
+.perf-table th.num { text-align: right; }
+.perf-table td .sub { display: block; margin-left: 0; margin-top: 1px; }
+.perf-table td.num .sub { font-size: 11px; }
+.perf-acct { font-weight: 550; }
+
+/* ---------- target allocation ---------- */
+
+.ta-row { padding: 10px 0; border-bottom: 1px solid var(--grid); }
+.ta-row:last-of-type { border-bottom: 0; }
+.ta-row-head, .ta-row-foot {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+}
+.ta-row-head { font-size: 13.5px; margin-bottom: 6px; }
+.ta-row-foot { margin-top: 5px; font-size: 12px; }
+.ta-figs { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ta-figs b { font-weight: 620; }
+.ta-drift { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Gold, not red: drift past the band is something to look at, not an error. */
+.ta-drift.off { color: color-mix(in srgb, var(--gold) 80%, var(--ink)); font-weight: 600; }
+
+.ta-editor { border-top: 1px solid var(--grid); padding-top: 14px; }
+.ta-editor-head { flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
+.ta-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px;
+}
+.ta-total { font-size: 12.5px; margin-top: 12px; font-variant-numeric: tabular-nums; }
+.ta-total.ok { color: var(--good-text); }
+.ta-total.off { color: color-mix(in srgb, var(--gold) 80%, var(--ink)); }
+
+.ta-unclassified { border-top: 1px solid var(--grid); margin-top: 16px; padding-top: 14px; }
+.ta-unclassified .acct-row { gap: 12px; }
+
+.ta-money { align-items: flex-end; }
+
+.ta-trade { padding: 10px 0; border-bottom: 1px solid var(--grid); }
+.ta-trade:last-of-type { border-bottom: 0; }
+.ta-trade-head { display: flex; justify-content: space-between; gap: 12px; font-size: 13.5px; }
+.ta-trade-head b { font-weight: 620; }
+.ta-trade-head .amt { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.ta-where { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 3px 0 0; line-height: 1.5; }
+
+.ta-after { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; color: var(--ink-2); }
+.ta-after-item b { font-weight: 620; color: var(--ink); font-variant-numeric: tabular-nums; }
+.ta-after-item .sub { margin-left: 3px; }
+.ta-after-item.off b { color: color-mix(in srgb, var(--gold) 80%, var(--ink)); }

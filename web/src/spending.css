@@ -1,0 +1,155 @@
+/* Spending and Transactions (Phase 4B): the category table, the period
+   pickers, the year grid and saved filters. Built from the shared pieces in
+   theme.css and shell.css; only layout and a few states live here. */
+
+/* Signed changes: spending up is down-toned, money in up is up-toned. */
+.delta-text.up { color: var(--good-text); }
+.delta-text.down { color: var(--bad-text); }
+
+/* ---------- period pickers ---------- */
+.period-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+.period-bar .vs { font-size: 12px; color: var(--muted); padding: 0 2px; }
+.spend-summary { margin-top: 0; }
+
+/* ---------- the category table ---------- */
+.ct-scroll { overflow-x: auto; margin-top: 8px; }
+.ct-table th.num { text-align: right; }
+.ct-table td { vertical-align: middle; }
+.ct-name { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.ct-name .link-name { white-space: nowrap; }
+.ct-toggle { width: 20px; height: 20px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.ct-toggle:hover { color: var(--ink); }
+.ct-toggle-space { display: inline-block; width: 20px; }
+.ct-sub td { font-size: 12.5px; color: var(--ink-2); }
+.ct-sub-name { padding-left: 26px; }
+.ct-spent { font-weight: 600; }
+.ct-budget { display: flex; flex-direction: column; gap: 4px; min-width: 96px; }
+.ct-bar { display: block; width: 90px; }
+.ct-total td { font-weight: 600; border-top: 1px solid var(--baseline); border-bottom: 0; }
+.ct-total-budget { padding-left: 14px !important; }
+.ct-phone-key { display: none; }
+
+/* A phone has no room for six columns. Each category becomes two lines:
+     Shopping                         $173
+     [$ 600] ▬▬▬▬▬▬▬▬▬            +$119
+   Usual and the year's bars stay on wide screens; a sub-category is one line. */
+@media (max-width: 760px) {
+  .ct-phone-key { display: block; margin: 2px 0 4px; }
+  table.tx.ct-table { min-width: 0; display: block; }
+  table.tx.ct-table thead { display: none; }
+  table.tx.ct-table tbody, .ct-table tfoot { display: block; }
+  table.tx.ct-table tr {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "name spent" "budget change";
+    column-gap: 12px; row-gap: 8px; align-items: center;
+    padding: 12px 0; border-bottom: 1px solid var(--grid);
+  }
+  table.tx.ct-table td { display: block; padding: 0; border: 0; min-width: 0; }
+  table.tx.ct-table td:nth-child(1) { grid-area: name; }
+  table.tx.ct-table td:nth-child(2) { grid-area: spent; font-size: 15px; }
+  table.tx.ct-table td:nth-child(3) { grid-area: change; font-size: 12.5px; }
+  table.tx.ct-table td:nth-child(4) { grid-area: budget; padding-left: 26px; }
+  table.tx.ct-table td:nth-child(n+5) { display: none; }
+  .ct-name { flex-wrap: wrap; row-gap: 4px; }
+  .ct-name .link-name { white-space: normal; font-size: 14.5px; font-weight: 550; }
+  .ct-budget { flex-direction: row; align-items: center; gap: 12px; min-width: 0; }
+  .ct-bar { flex: 1 1 auto; width: auto; max-width: 180px; }
+  /* Sub-categories and the "no sub-category" line: one row of three. */
+  table.tx.ct-table tr.ct-sub {
+    grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "name spent change";
+    padding: 8px 0; background: none;
+  }
+  table.tx.ct-table tr.ct-sub td:nth-child(2) { font-size: 13px; }
+  table.tx.ct-table tr.ct-sub td:nth-child(n+4) { display: none; }
+  .ct-sub-name { padding-left: 26px; }
+  table.tx.ct-table tr.ct-total { border-top: 1px solid var(--baseline); border-bottom: 0; }
+  table.tx.ct-table tr.ct-total td { border: 0; }
+  .ct-total-budget { padding-left: 0 !important; font-size: 12.5px; }
+  .ct-total-budget:not(:empty)::before { content: 'Budgeted '; color: var(--muted); font-weight: 400; }
+}
+
+/* ---------- the year ---------- */
+.year-table th, .year-table td { white-space: nowrap; }
+.year-table td.num, .year-table th.num { text-align: right; }
+.year-table td.empty-cell { color: var(--muted); }
+/* Twelve months scroll sideways; the category names stay put beside them. */
+.year-table th:first-child, .year-table td:first-child {
+  position: sticky; left: 0; z-index: 1; background: var(--surface);
+  box-shadow: 1px 0 0 var(--grid);
+}
+@media (max-width: 760px) {
+  .year-table th:first-child, .year-table td:first-child { max-width: 140px; white-space: normal; }
+}
+.year-table .cell-btn {
+  background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.year-table .cell-btn:hover { color: var(--brand); text-decoration: underline; text-underline-offset: 3px; }
+.year-table tfoot td { font-weight: 600; border-top: 1px solid var(--baseline); border-bottom: 0; }
+
+/* ---------- saved filters ---------- */
+.saved-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 12px; }
+.saved-chip {
+  display: inline-flex; align-items: center; gap: 2px; font-size: 12px;
+  border: 1px solid var(--border); border-radius: 99px; background: var(--surface); overflow: hidden;
+}
+.saved-chip.active { background: var(--accent-tint); border-color: color-mix(in srgb, var(--brand) 35%, var(--border)); }
+.saved-chip button { background: none; border: 0; font: inherit; color: var(--ink-2); cursor: pointer; padding: 3px 4px 3px 10px; }
+.saved-chip button.x { padding: 3px 8px 3px 4px; color: var(--muted); }
+.saved-chip button:hover { color: var(--ink); }
+.save-filter { display: inline-flex; gap: 6px; align-items: center; }
+.save-filter input[type='text'] { width: 180px; min-width: 0; }
+.amount-range { display: inline-flex; gap: 4px; align-items: center; font-size: 12px; color: var(--muted); }
+.amount-range input { width: 82px; }
+/* Number and date boxes dressed like the app's text boxes (theme.css styles
+   only type=text outside a .field). */
+.amount-range input, .period-bar input[type='date'], .save-filter input, .rule-edit input {
+  font: inherit; font-size: 13px; color: var(--ink);
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 10px; padding: 7px 10px; box-shadow: var(--shadow-1); min-width: 0;
+}
+.amount-range input[type='date'], .period-bar input[type='date'] { width: auto; }
+.amount-range input:focus, .period-bar input:focus, .save-filter input:focus, .rule-edit input:focus {
+  outline: none; border-color: color-mix(in srgb, var(--brand) 55%, var(--border));
+  box-shadow: 0 0 0 3px var(--accent-tint);
+}
+
+/* ---------- the transaction drawer's facts ---------- */
+.tx-facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; font-size: 13px; margin-bottom: 14px; }
+.tx-facts dt { color: var(--muted); }
+.tx-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+
+/* Rules: the edit form under a rule. */
+.rule-edit { padding: 6px 0 12px; display: flex; flex-direction: column; gap: 8px; }
+.rule-edit .row { gap: 8px; flex-wrap: wrap; align-items: center; }
+.rule-edit input[type='number'] { width: 96px; }
+.rule-edit .hint.bad { color: var(--bad-text); }
+
+/* ---------- Transactions filters ----------
+   Wide screens lay every control out in one wrapping row; the two boxes below
+   step aside (display: contents). A phone shows the search box and a Filters
+   button, which unfolds the rest as a two-column grid. */
+.filters-search, .filters-more { display: contents; }
+button.btn.filters-toggle { display: none; }
+@media (max-width: 760px) {
+  .row.filters { flex-direction: column; align-items: stretch; gap: 8px; }
+  .filters-search { display: flex; gap: 8px; align-items: stretch; }
+  .filters-search input[type='text'] { flex: 1 1 auto; width: auto; }
+  button.btn.filters-toggle {
+    display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; padding: 7px 12px;
+  }
+  button.btn.filters-toggle.on { background: var(--accent-tint); border-color: color-mix(in srgb, var(--brand) 35%, var(--border)); }
+  .filters-count {
+    min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px; display: inline-grid; place-items: center;
+    background: var(--brand); color: var(--surface); font-size: 11px; font-weight: 650;
+  }
+  .filters-more { display: none; }
+  .filters-more.open { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .filters-more .sel { display: block; min-width: 0; }
+  .filters-more .sel-btn { width: 100%; min-width: 0 !important; }
+  .filters-more .sel-pop { min-width: 100%; }
+  .filters-more .amount-range, .filters-more .seg { grid-column: 1 / -1; }
+  .filters-more .amount-range input { flex: 1 1 0; width: auto; }
+  .filters-more .seg { justify-self: start; }
+  .filters-clear { align-self: flex-start; }
+}

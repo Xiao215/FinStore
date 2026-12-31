@@ -1,0 +1,39 @@
+{
+  "year": 2024,
+  "published": true,
+  "checked": "2026-11-16",
+  "sources": {
+    "US.limits": "IRS Notice 2023-75 (plan and IRA limits); Rev. Proc. 2023-23 (HSA)",
+    "US.tax": "IRS Rev. Proc. 2023-34",
+    "CA.limits": "CRA, MP, DB, RRSP, DPSP, ALDA, TFSA limits and YMPE; Income Tax Act s. 146.6 (FHSA)",
+    "CA.tax": "CRA line 33099; Income Tax Act ss. 38 and 118.1"
+  },
+  "US": {
+    "limits": {
+      "electiveDeferral": 23000,
+      "catchUp50": 7500,
+      "total415c": 69000,
+      "ira": 7000,
+      "iraCatchUp50": 1000,
+      "hsaSelf": 4150,
+      "hsaFamily": 8300,
+      "hsaCatchUp55": 1000
+    },
+    "tax": {
+      "standardSingle": 14600, "standardJoint": 29200, "standardHead": 21900,
+      "saltCap": 10000, "medicalFloor": 0.075, "studentLoanInterestMax": 2500
+    }
+  },
+  "CA": {
+    "limits": {
+      "tfsaAnnual": 7000,
+      "rrspDollarLimit": 31560,
+      "fhsaAnnual": 8000,
+      "fhsaLifetime": 40000
+    },
+    "tax": {
+      "inclusionRate": 0.5, "medicalPct": 0.03, "medicalFixed": 2759,
+      "donationLowRate": 0.15, "donationHighRate": 0.29, "donationTopRate": 0.33
+    }
+  }
+}

@@ -1,0 +1,42 @@
+/* Money flow (web/src/flow.jsx). Only tokens from theme.css appear here, so the
+   diagram follows the OS theme like everything else — the ribbon colours are the
+   one exception and they come from the chart palette in JS, because SVG
+   gradients resolve their stops as attributes where var() never lands. */
+
+.flow-wrap { position: relative; width: 100%; }
+
+/* The labels sit outside the node columns and would be clipped by the viewBox
+   otherwise; the wrapper is what bounds this, not the svg. */
+.flow-svg { display: block; width: 100%; overflow: visible; }
+
+.flow-link { transition: opacity 120ms ease; }
+
+.flow-node rect { transition: opacity 120ms ease; }
+.flow-node.clickable { cursor: pointer; }
+.flow-node.clickable:hover .flow-label { fill: var(--ink); }
+
+.flow-label { font-size: 11.5px; fill: var(--ink-2); }
+.flow-amt { font-size: 11px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+/* A label that sits over ribbons gets a halo in the card's colour. */
+.flow-label.haloed { paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
+
+/* Follows the pointer, so it must never become the thing under the pointer. */
+.flow-tip {
+  position: absolute; z-index: 4; pointer-events: none;
+  max-width: 236px; line-height: 1.45;
+  transform: translate(-50%, calc(-100% - 14px));
+}
+/* Near the top of the diagram there is nothing above the cursor to sit in, and a
+   tooltip clipped by the card is worse than one that changes sides. */
+.flow-tip.below { transform: translate(-50%, 14px); }
+
+.flow-note { margin-top: 10px; }
+
+/* Present to a screen reader, absent to everything else. Not display:none —
+   that would take the summary out of the accessibility tree as well, which is
+   the entire point of having it. */
+.flow-sr {
+  position: absolute; width: 1px; height: 1px;
+  margin: -1px; padding: 0; border: 0; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
+}

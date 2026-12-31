@@ -1,0 +1,26 @@
+{
+  "name": "finstore",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently -n api,web -c blue,magenta \"node server/index.js\" \"npm --prefix web run dev\"",
+    "api": "node server/index.js",
+    "start": "node server/index.js",
+    "build": "npm --prefix web run build",
+    "backup": "node scripts/backup.js",
+    "restore": "node scripts/restore.js",
+    "test": "node --test \"test/*.test.mjs\""
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.2.0",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.2",
+    "plaid": "^27.0.0"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -1,0 +1,12 @@
+node_modules/
+/data/
+.env
+dist/
+.DS_Store
+*.log
+# Statements downloaded from institution portals while importing through the app.
+imports/
+# SQLite files outside /data/ (copies, scratch runs): ledgers, never committed.
+*.db
+*.db-wal
+*.db-shm

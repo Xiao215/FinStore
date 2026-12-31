@@ -1,0 +1,74 @@
+/* CSV import (web/src/importer.jsx). Tokens from theme.css only, so it follows
+   the OS theme like everything else. */
+
+.imp .card-lede { margin-top: 6px; }
+
+.imp-drop {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center;
+  padding: 34px 18px; border: 1.5px dashed var(--baseline); border-radius: var(--radius);
+  background: var(--wash); cursor: pointer; font-size: 14px;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+.imp-drop:hover, .imp-drop:focus-visible, .imp-drop.over {
+  outline: none; border-color: var(--brand); background: var(--accent-tint);
+}
+.imp-drop .hint { max-width: 52ch; line-height: 1.6; }
+
+.imp-file {
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
+  padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface);
+  font-size: 14px; margin-bottom: 12px;
+}
+.imp-file .hint { margin-top: 3px; }
+
+/* A question the file can't answer for itself. Tinted while it's unanswered,
+   so the one thing blocking the import is the thing that stands out. */
+.imp-q {
+  padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border);
+  margin-bottom: 12px; font-size: 13.5px;
+}
+.imp-q.open { background: var(--accent-tint); border-color: color-mix(in srgb, var(--brand) 30%, var(--border)); }
+.imp-q .hint { margin: 4px 0 10px; }
+
+.imp-map { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
+.imp-map .seg button { padding: 6px 10px; }
+
+.imp-problems { margin: 10px 0 0 18px; font-size: 13px; color: var(--bad-text); line-height: 1.6; }
+
+.imp-sign { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--grid); }
+.imp-sign .hint { margin: 6px 0 8px; line-height: 1.6; max-width: 80ch; }
+.imp-sign-note { margin-top: 14px; }
+
+.imp-example {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px;
+  font-size: 13px; padding: 3px 0; color: var(--ink-2);
+}
+.imp-ex-name { color: var(--ink); }
+.imp-ex-amt { font-variant-numeric: tabular-nums; }
+.imp-ex-arrow { color: var(--muted); }
+.imp-ok { color: var(--good-text); font-weight: 650; }
+.imp-bad { color: var(--bad-text); font-weight: 600; }
+
+.imp-scroll { overflow-x: auto; margin-top: 6px; }
+.imp-raw td, .imp-raw th { white-space: nowrap; }
+.imp-skipped { margin-top: 8px; line-height: 1.6; }
+
+.imp-target { margin-bottom: 4px; }
+.imp-target .hint { margin-top: 8px; }
+.imp-go { margin-top: 16px; flex-wrap: wrap; }
+
+.imp-confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
+.imp-err { color: var(--bad-text); font-size: 13px; margin-top: 10px; }
+
+.imp-result { font-size: 14px; }
+.imp-stats { margin-top: 12px; }
+
+.imp-past { margin-top: 18px; }
+.imp-past-row { gap: 12px; }
+.imp-past-what { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.imp-past-what .sub { margin-left: 0; }
+
+@media (max-width: 640px) {
+  .imp-file { flex-direction: column; }
+  .imp-past-row { flex-direction: column; align-items: flex-start; }
+}

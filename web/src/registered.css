@@ -1,0 +1,71 @@
+/* Canadian registered-account room (web/src/registered.jsx). Tokens from
+   theme.css only, so both themes come for free. Everything structural — cards,
+   rows, progress bars, fields — is already in theme.css and reused as-is; what is
+   here is the one thing this tab has that no other page does, which is a block of
+   small print that has to stay readable instead of being decorative. */
+
+/* The caveats. Set at the size real small print is set at, with a rule down the
+   side so the block reads as "conditions attached to the number above" rather
+   than as more of the card's own prose. Not collapsible on purpose: the whole
+   point of these sentences is that someone reads them before contributing. */
+.reg-caveats {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--border);
+}
+
+.reg-caveats li {
+  position: relative;
+  padding-left: 13px;
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--muted);
+  max-width: 74ch;
+}
+
+.reg-caveats li + li { margin-top: 7px; }
+
+.reg-caveats li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.62em;
+  width: 5px;
+  height: 1px;
+  background: var(--baseline);
+}
+
+/* "Here is the document and the line on it." Ink rather than muted grey, because
+   it is the one instruction on a card that otherwise has no number to read. */
+.reg-lookup {
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--ink-2);
+  max-width: 70ch;
+}
+
+.reg-editor {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+/* An amount FinStore does not have. Kept in the column where an amount would be
+   so the row still lines up, but out of the tabular-numeral weight the real
+   figures use — it is a state, not a quantity. */
+.acct-row .amt.reg-nil {
+  font-weight: 400;
+  font-variant-numeric: normal;
+  color: var(--muted);
+}
+
+/* The Canadian block sits under the US one on the same tab; a rule and a label
+   are what stop the CRA's deadlines from reading as a footnote to the IRS's. */
+.reg-heading {
+  padding: 0 0 8px;
+  margin-top: 6px;
+  border-top: 1px solid var(--grid);
+  padding-top: 20px;
+}

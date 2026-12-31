@@ -1,0 +1,39 @@
+/* Wealth → Equity (equity.jsx). Cards, rows, stats, progress bars and forms
+   come from theme.css and shell.css; only this view's layout lives here. */
+.eq-share { margin-top: 4px; }
+.eq-share + .eq-share { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--grid); }
+.eq-note { font-size: 13.5px; line-height: 1.7; color: var(--ink); max-width: 68ch; margin: 12px 0 4px; }
+
+.eq-holdings { margin-top: 16px; }
+.eq-holding { padding: 12px 0; border-top: 1px solid var(--grid); }
+.eq-holding .sub { margin-left: 8px; }
+.eq-split { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 8px; }
+.eq-split .amt { font-size: 16px; font-weight: 600; margin-top: 2px; }
+.eq-split .sub { margin-left: 0; }
+
+.eq-table td:first-child { white-space: nowrap; }
+.eq-inferred { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--grid); }
+.eq-inferred .hint { flex: 1; min-width: 240px; }
+
+.eq-grant { padding: 12px 0; border-bottom: 1px solid var(--grid); }
+.eq-grant:last-child { border-bottom: 0; }
+.eq-grant-head { align-items: baseline; flex-wrap: wrap; gap: 10px; margin-bottom: 8px; }
+.eq-grant-head .sub { margin-left: 8px; }
+.eq-grant-foot { flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+
+.eq-form { margin: 12px 0 6px; padding: 14px 0 4px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.eq-type { margin: 14px 0 4px; }
+.eq-type button { padding: 6px 10px; }
+.eq-text {
+  width: 100%; box-sizing: border-box; font: inherit; font-family: var(--font-mono, ui-monospace, monospace); font-size: 12.5px;
+  color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  padding: 8px 12px; box-shadow: var(--shadow-1); resize: vertical;
+}
+.eq-text:focus { outline: none; border-color: color-mix(in srgb, var(--brand) 55%, var(--border)); box-shadow: 0 0 0 3px var(--accent-tint); }
+.eq-file { cursor: pointer; }
+.eq-file input { display: none; }
+.eq-actions { gap: 12px; align-items: center; flex-wrap: wrap; margin: 12px 0 8px; }
+.eq-err { margin-top: 10px; font-size: 12.5px; color: var(--bad-text); }
+.eq-preview { margin: 10px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.8; }
+
+.eq-notes { margin: 8px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.7; color: var(--ink-2); }

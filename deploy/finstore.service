@@ -1,0 +1,61 @@
+# FinStore on the Raspberry Pi. Installed by scripts/pi-setup.sh as
+# /etc/systemd/system/finstore.service.
+#
+# Serves the app on /run/finstore/finstore.sock, which only root and the
+# finstore user can open; `tailscale serve` publishes that socket to the
+# tailnet on HTTPS 4701. 127.0.0.1:4700 answers health checks and the AI
+# callback and nothing else (any local process can reach a TCP port and forge
+# headers; see server/security.js). Everything it writes lives in
+# /var/lib/finstore (database, backups, the Plaid keys the setup wizard saves).
+# The release itself is read-only to it.
+[Unit]
+Description=FinStore personal finance server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=finstore
+Group=finstore
+WorkingDirectory=/opt/finstore/current
+# Non-secret settings: public URL, allowed tailnet logins, time zone.
+EnvironmentFile=/etc/finstore/finstore.env
+Environment=NODE_ENV=production
+Environment=FINSTORE_HOSTED=1
+Environment=FINSTORE_DB_DIR=/var/lib/finstore
+Environment=FINSTORE_KEYS_FILE=/var/lib/finstore/keys.env
+Environment=FINSTORE_SOCKET=/run/finstore/finstore.sock
+ExecStart=/opt/finstore/node/bin/node server/index.js
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+
+# Owner-only files, and nothing outside the state directory is writable.
+UMask=0077
+StateDirectory=finstore
+StateDirectoryMode=0700
+RuntimeDirectory=finstore
+RuntimeDirectoryMode=0700
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+# V8 needs writable+executable memory for its JIT, so no MemoryDenyWriteExecute.
+
+[Install]
+WantedBy=multi-user.target

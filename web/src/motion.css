@@ -1,0 +1,81 @@
+/* How FinStore moves: one easing and three durations,
+   so every motion in the app feels like the same hand. Nothing here is needed
+   to read a page: under prefers-reduced-motion it all switches off at the end
+   of this file. */
+
+:root {
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-1: 120ms;
+  --dur-2: 220ms;
+  --dur-3: 420ms;
+}
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+
+/* ---------- page change: header and cards rise in, 40ms apart ----------
+   `backwards` fill only: once the animation ends no transform is left on the
+   element, so a fixed-position child (a popover, a modal) is never trapped
+   inside a transformed ancestor. */
+@keyframes fs-enter { from { opacity: 0; transform: translateY(8px); } }
+.page-enter > *, .page-enter .home-grid > * {
+  animation: fs-enter var(--dur-3) var(--ease-out) backwards;
+}
+.page-enter > :nth-child(2) { animation-delay: 40ms; }
+.page-enter > :nth-child(3) { animation-delay: 80ms; }
+.page-enter > :nth-child(4) { animation-delay: 120ms; }
+.page-enter > :nth-child(5) { animation-delay: 160ms; }
+.page-enter > :nth-child(n + 6) { animation-delay: 200ms; }
+/* Home's four cards come in as a pair of rows. */
+.page-enter .home-grid > :nth-child(1) { animation-delay: 60ms; }
+.page-enter .home-grid > :nth-child(2) { animation-delay: 110ms; }
+.page-enter .home-grid > :nth-child(3) { animation-delay: 160ms; }
+.page-enter .home-grid > :nth-child(4) { animation-delay: 210ms; }
+/* The sentinel is invisible; the sticky header must not animate a transform
+   while it is stuck. */
+.page-enter > .page-head-sentinel { animation: none; }
+
+/* ---------- loading: a skeleton that holds the card's shape ---------- */
+@keyframes fs-shimmer { to { background-position: -200% 0; } }
+.skeleton { display: flex; flex-direction: column; gap: 10px; padding: 10px 0; }
+.skeleton i {
+  display: block; height: 12px; border-radius: 6px;
+  background: linear-gradient(90deg, var(--wash) 0%, color-mix(in srgb, var(--ink) 9%, transparent) 50%, var(--wash) 100%);
+  background-size: 200% 100%;
+  animation: fs-shimmer 1.3s linear infinite;
+}
+.skeleton i:first-of-type { height: 22px; border-radius: 8px; }
+
+/* ---------- progress bars grow from the left on first paint ---------- */
+@keyframes fs-grow { from { transform: scaleX(0); } }
+.pbar-fill { transform-origin: left center; animation: fs-grow 0.7s var(--ease-out) backwards; }
+
+/* ---------- clickable cards lift; static cards never move ---------- */
+button.card, .sugg.clickable, button.card.goal-strip {
+  transition: transform var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out), border-color var(--dur-2) ease;
+}
+button.card:hover, button.card.goal-strip:hover {
+  transform: translateY(-1px); box-shadow: var(--shadow-2);
+}
+
+/* ---------- the hero figure brightens when hovered (it opens Wealth) ---------- */
+.home-hero .stat-value { transition: color var(--dur-2) ease; }
+
+/* ---------- the demo strip's dot breathes ---------- */
+@keyframes fs-breathe { 50% { opacity: 0.35; transform: scale(0.8); } }
+.demo-strip .dot { animation: fs-breathe 2.4s ease-in-out infinite; }
+
+/* ---------- phone tab bar: the active tab's bar scales in ---------- */
+@keyframes fs-pop { from { transform: translateX(-50%) scaleX(0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

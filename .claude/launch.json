@@ -1,0 +1,35 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "finstore",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
+      "port": 4701,
+      "url": "https://localhost:4701"
+    },
+    {
+      "name": "finstore-http",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "FINSTORE_HTTP=1 FINSTORE_WEB_PORT=4702 npm --prefix web run dev"
+      ],
+      "port": 4702,
+      "url": "http://localhost:4702"
+    },
+    {
+      "name": "finstore-http-full",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "FINSTORE_HTTP=1 FINSTORE_WEB_PORT=4702 npm run dev"
+      ],
+      "port": 4702,
+      "url": "http://localhost:4702"
+    }
+  ]
+}

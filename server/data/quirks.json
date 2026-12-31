@@ -1,0 +1,22 @@
+{
+  "about": "How particular institutions report things, as data rather than name checks in code. `defaults` applies to every institution; an entry under `institutions`, keyed by Plaid institution id (items.institution_id), overrides any of its fields for that one. The person can add their own under the `quirks` setting, in the same shape, through /api/quirks.",
+  "defaults": {
+    "taxYearLabels": {
+      "about": "Some brokerages write which tax year an IRA contribution is for into the description, on otherwise identical rows. Plain words or phrases, matched case-insensitively as whole words; a space or hyphen between words also matches none. \"for 2025\" always names its year.",
+      "prior": [
+        "prior year",
+        "prior tax year"
+      ],
+      "current": [
+        "current year",
+        "current tax year"
+      ]
+    },
+    "conversionLagDays": 3
+  },
+  "institutions": {},
+  "payees": {
+    "about": "Words in a payee's name that mark a payment as a particular kind, where the bank's category does not. Matched case-insensitively against the transaction name.",
+    "studentLoan": []
+  }
+}

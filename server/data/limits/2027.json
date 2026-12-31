@@ -1,0 +1,41 @@
+{
+  "year": 2027,
+  "published": false,
+  "checked": "2026-11-16",
+  "sources": {
+    "US.limits": "Not in FinStore yet. Enter the IRS figures once you have them. The HSA catch-up is fixed in law (26 U.S.C. 223(b)(3)) and not indexed.",
+    "US.tax": "Not in FinStore yet.",
+    "CA.limits": "The RRSP dollar limit is published a year ahead (it is the 2026 money purchase limit in the CRA's table). The FHSA amounts are fixed in the Income Tax Act, s. 146.6, and not indexed. The TFSA annual limit is not published yet.",
+    "CA.tax": "Not in FinStore yet."
+  },
+  "US": {
+    "limits": {
+      "electiveDeferral": null,
+      "catchUp50": null,
+      "catchUp60to63": null,
+      "total415c": null,
+      "ira": null,
+      "iraCatchUp50": null,
+      "hsaSelf": null,
+      "hsaFamily": null,
+      "hsaCatchUp55": 1000
+    },
+    "tax": {
+      "standardSingle": null, "standardJoint": null, "standardHead": null,
+      "saltCap": null, "saltPhaseoutFrom": null, "medicalFloor": null,
+      "charityFloor": null, "charityNonItemizer": null, "studentLoanInterestMax": null
+    }
+  },
+  "CA": {
+    "limits": {
+      "tfsaAnnual": null,
+      "rrspDollarLimit": 35390,
+      "fhsaAnnual": 8000,
+      "fhsaLifetime": 40000
+    },
+    "tax": {
+      "inclusionRate": null, "medicalPct": null, "medicalFixed": null,
+      "donationLowRate": null, "donationHighRate": null, "donationTopRate": null
+    }
+  }
+}

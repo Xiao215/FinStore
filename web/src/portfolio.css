@@ -1,0 +1,62 @@
+/* Look-through view (web/src/portfolio.jsx). Tokens from theme.css only, so both
+   themes come for free. Cards, rows, progress bars, the composition bar and the
+   hint type are all already in theme.css and reused as they are — what is here
+   is the one thing this view has that no other page does, which is a finding
+   written as a sentence and a block of conditions attached to it. */
+
+/* The finding itself. Set as prose rather than as a card lede: it is the content
+   of the card, not an introduction to a number below it, and it is the one line
+   on the page someone is meant to stop and read. Measure capped near 68
+   characters for the same reason. */
+.pd-lede {
+  font-size: 14.5px;
+  line-height: 1.75;
+  color: var(--ink);
+  max-width: 68ch;
+  margin-bottom: 12px;
+}
+
+/* A second finding, when there is one. Smaller and quieter than the headline —
+   ranked by how much money it covers, and the ranking should be visible without
+   reading the numbers. */
+.pd-also {
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--ink-2);
+  max-width: 68ch;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--grid);
+}
+
+/* The sentence under the concentration bar, where the ticker and the percentage
+   have to be readable together. Ink rather than muted: it is the finding, and
+   the caveat underneath it is what the muted size is for. */
+.pd-line {
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--ink-2);
+  max-width: 62ch;
+  margin: 8px 0 6px;
+}
+.pd-line b { color: var(--ink); font-weight: 620; }
+
+/* Holdings table: a group heading row (account or asset class). */
+.hold-group td { background: var(--wash); }
+.hold-group .link-btn { padding: 0; }
+
+/* The one performance headline, above its secondary rates. */
+.perf-headline { margin: 6px 0 14px; }
+.perf-headline .stat-value.up { color: var(--good-text); }
+.perf-headline .stat-value.down { color: var(--bad-text); }
+
+/* Holdings on a phone: what it is, what it's worth, and the gain. Share of
+   the portfolio is the column a phone can spare. */
+@media (max-width: 760px) {
+  table.tx.hold-table { min-width: 0; }
+  table.tx.hold-table th:nth-child(3), table.tx.hold-table td:nth-child(3) { display: none; }
+  table.tx.hold-table th, table.tx.hold-table td { padding-left: 4px; padding-right: 4px; }
+  table.tx.hold-table td:first-child, table.tx.hold-table th:first-child { padding-left: 0; }
+  table.tx.hold-table td:last-child, table.tx.hold-table th:last-child { padding-right: 0; }
+  table.tx.hold-table .hold-group td { white-space: normal; }
+}

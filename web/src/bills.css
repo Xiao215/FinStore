@@ -1,0 +1,43 @@
+/* Repeating charges and bills (bills.jsx) and the safe-to-spend buffer
+   (forecast.jsx). Built from the shared pieces in theme.css and shell.css;
+   only layout lives here. */
+.bills-head { align-items: baseline; flex-wrap: wrap; gap: 10px; }
+.bills-sub { align-items: center; flex-wrap: wrap; gap: 10px; margin: 10px 0 4px; }
+.bill-form { margin: 12px 0 6px; padding: 14px 0 4px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.bill-form .seg button { padding: 6px 10px; }
+.bill-form-actions { gap: 12px; align-items: center; flex-wrap: wrap; margin: 12px 0 8px; }
+.bill-err { margin-top: 10px; font-size: 12.5px; color: var(--bad-text); }
+.bills-table .bills-act-col { width: 1%; }
+.bills-act { white-space: nowrap; text-align: right; }
+.bill-ruled { gap: 10px; justify-content: flex-end; align-items: center; }
+.bill-rejected td:not(.bills-act) { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 50%, transparent); }
+.bill-late { color: var(--bad-text); }
+
+/* A phone shows each bill as two lines:
+     Verizon Wireless  Services            $65.00
+     monthly · next Nov 18         Repeats  Doesn't
+   The per-month column is left to wide screens. */
+@media (max-width: 760px) {
+  table.tx.bills-table { min-width: 0; display: block; }
+  table.tx.bills-table thead { display: none; }
+  table.tx.bills-table tbody { display: block; }
+  table.tx.bills-table tr {
+    display: grid; grid-template-columns: max-content max-content minmax(0, 1fr) auto;
+    grid-template-areas: "name name name amount" "every when . act";
+    column-gap: 6px; row-gap: 4px; align-items: center;
+    padding: 10px 0; border-bottom: 1px solid var(--grid);
+  }
+  table.tx.bills-table td { display: block; padding: 0; border: 0; min-width: 0; }
+  table.tx.bills-table td:nth-child(1) { grid-area: name; font-size: 14px; font-weight: 550; }
+  table.tx.bills-table td:nth-child(1) .sub { font-weight: 400; }
+  table.tx.bills-table td:nth-child(2) { grid-area: every; font-size: 12px; color: var(--muted); }
+  table.tx.bills-table td:nth-child(3) { grid-area: amount; font-size: 14px; font-weight: 550; }
+  table.tx.bills-table td:nth-child(4) { display: none; }
+  table.tx.bills-table td.bills-when { grid-area: when; font-size: 12px; color: var(--muted); }
+  table.tx.bills-table td.bills-when::before { content: '· ' attr(data-label) ' '; }
+  table.tx.bills-table td.bills-act { grid-area: act; }
+}
+
+.sts-buffer { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; color: var(--muted); }
+.sts-why { margin-top: 4px; }
+.sts-breakdown { margin-top: 10px; }

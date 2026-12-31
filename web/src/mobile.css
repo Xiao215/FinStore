@@ -1,0 +1,75 @@
+/* Narrow screens — a phone, or a desktop window squeezed thin.
+ *
+ * Below 760px the sidebar gives way to the tab bar and phone header (shell.css);
+ * this file is the rest of fitting a page into a thumb's width. Kept apart so
+ * the desktop rules in theme.css stay readable on their own. */
+
+@media (max-width: 760px) {
+  .app { flex-direction: column; }
+
+  .mobile-icon {
+    display: grid; place-items: center; width: 40px; height: 40px;
+    border: 0; border-radius: 10px; background: none; color: var(--ink-2); cursor: pointer;
+  }
+  .mobile-icon:hover, .mobile-icon:active { background: var(--wash); color: var(--ink); }
+
+  /* The phone header has to fit a 360px screen: the wordmark keeps its size,
+     the sync button gives way (ellipsis) before anything spills sideways. */
+  .mobile-top .wordmark { flex-shrink: 0; }
+  .mobile-top > .row { min-width: 0; }
+  .mobile-top .sync-btn { min-width: 0; padding: 6px 9px; }
+  .mobile-top .sync-btn span { overflow: hidden; text-overflow: ellipsis; }
+  .mobile-top .mobile-icon { width: 36px; flex-shrink: 0; }
+
+  .main { max-width: none; }
+  .page-title { font-size: 22px; }
+
+  .card { padding: 14px 14px; }
+
+  /* iOS Safari zooms the page into any field under 16px when it gets focus,
+     and doesn't zoom back out. */
+  input[type='text'], input[type='number'], input[type='date'], input[type='search'],
+  input[type='email'], input[type='password'], input:not([type]), textarea,
+  .money-input input, .pct-input input { font-size: 16px !important; }
+
+  /* Rows of controls wrap instead of pushing the page sideways. */
+  .row { flex-wrap: wrap; }
+  input[type='text'] { min-width: 0; width: 100%; }
+  .seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .seg button { white-space: nowrap; }
+
+  /* Dropdown lists: finger-sized rows, and long labels wrap rather than
+     push the list past the screen's edge (select.jsx keeps it on screen). */
+  .sel-opt { padding: 10px 12px 10px 6px; white-space: normal; align-items: flex-start; line-height: 1.35; }
+  .sel-pop { max-height: min(360px, 60vh); width: max-content; }
+
+  /* Wide tables scroll inside their card rather than widening the page. */
+  .card:has(> table.tx) { overflow-x: auto; }
+  table.tx { min-width: 520px; }
+
+  /* A chip that carries a sentence (a tax slip's description) wraps. */
+  .delta-chip { white-space: normal; max-width: 100%; }
+
+  .review-grid { grid-template-columns: 1fr 1fr; }
+  /* Three headline cards: the first across the top, the other two side by side. */
+  .grid3.stat-cards { grid-template-columns: 1fr 1fr; gap: 12px; }
+  .grid3.stat-cards > :first-child { grid-column: 1 / -1; }
+  .grid3.stat-cards > .card { margin-bottom: 0; }
+  .grid3.stat-cards .stat-value { font-size: 22px; }
+
+  /* The palette and the AI preview fill the screen width. */
+  .pal-backdrop { padding: 8px !important; align-items: flex-start; }
+  .pal { max-height: calc(100dvh - 16px); }
+  .ai-modal { max-height: calc(100dvh - 32px); }
+  .ai-backdrop { padding: 16px 8px; }
+}
+
+/* Two figures a row still fit a small phone; one a row made the month's
+   summary four screens of headline numbers. */
+@media (max-width: 420px) {
+  .review-grid { gap: 14px 12px; }
+  .review-grid .stat-value { font-size: 22px; }
+}
+@media (max-width: 320px) {
+  .review-grid { grid-template-columns: 1fr; }
+}

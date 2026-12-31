@@ -1,0 +1,41 @@
+{
+  "year": 2026,
+  "published": true,
+  "checked": "2026-11-16",
+  "sources": {
+    "US.limits": "IRS Notice 2025-67 (plan and IRA limits); Rev. Proc. 2025-19 (HSA)",
+    "US.tax": "IRS Rev. Proc. 2025-32",
+    "CA.limits": "CRA, MP, DB, RRSP, DPSP, ALDA, TFSA limits and YMPE; Income Tax Act s. 146.6 (FHSA)",
+    "CA.tax": "CRA line 33099; Income Tax Act ss. 38 and 118.1. The 2026 medical fixed amount and the donation credit on the first $200 are left unpublished."
+  },
+  "US": {
+    "limits": {
+      "electiveDeferral": 24500,
+      "catchUp50": 8000,
+      "catchUp60to63": 11250,
+      "total415c": 72000,
+      "ira": 7500,
+      "iraCatchUp50": 1100,
+      "hsaSelf": 4400,
+      "hsaFamily": 8750,
+      "hsaCatchUp55": 1000
+    },
+    "tax": {
+      "standardSingle": 16100, "standardJoint": 32200, "standardHead": 24150,
+      "saltCap": 40400, "saltPhaseoutFrom": 505000, "medicalFloor": 0.075,
+      "charityFloor": 0.005, "charityNonItemizer": 1000, "studentLoanInterestMax": 2500
+    }
+  },
+  "CA": {
+    "limits": {
+      "tfsaAnnual": 7000,
+      "rrspDollarLimit": 33810,
+      "fhsaAnnual": 8000,
+      "fhsaLifetime": 40000
+    },
+    "tax": {
+      "inclusionRate": 0.5, "medicalPct": 0.03, "medicalFixed": null,
+      "donationLowRate": null, "donationHighRate": 0.29, "donationTopRate": 0.33
+    }
+  }
+}
