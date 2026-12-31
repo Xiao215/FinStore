@@ -1,0 +1,593 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  LANG_KEY, THEME_KEY, LANGUAGES, THEMES, CATEGORY_ZH,
+  readLocal, getLang, dateLocale, applyLang, applyTheme,
+} from './locale.js';
+
+export { LANG_KEY, THEME_KEY, LANGUAGES, THEMES, CATEGORY_ZH, getLang, dateLocale, applyLang, applyTheme };
+
+const STRINGS = {
+  en: {
+    // Navigation & shell
+    'nav.home': 'Home',
+    'nav.spending': 'Spending',
+    'nav.transactions': 'Transactions',
+    'nav.activity': 'Activity',
+    'nav.wealth': 'Wealth',
+    'nav.plan': 'Plan',
+    'nav.accounts': 'Accounts & data',
+    'nav.accountsShort': 'Accounts',
+    'nav.settings': 'Settings',
+    'shell.searchOrAsk': 'Search or ask',
+    'shell.syncNow': 'Sync now',
+    'shell.syncing': 'Syncing…',
+    'shell.syncErrors': 'Sync had errors',
+    'shell.needsAttention': 'Needs attention',
+    'shell.syncedAgo': 'Synced {ago}',
+    'shell.dataThrough': 'Data through {date}',
+    'shell.showAmounts': 'Show amounts',
+    'shell.hideAmounts': 'Hide amounts',
+    'shell.hideAmountsTip': 'Hide amounts (for screen sharing)',
+    'shell.demoBadge': 'Demo',
+    'shell.sandboxBadge': 'Sandbox',
+    'shell.demoBannerTitle': 'Demo data.',
+    'shell.demoBannerBody': 'What FinStore looks like with accounts connected — nothing here is real.',
+    'shell.demoBannerAction': 'Set up real accounts',
+    'shell.sandboxBannerTitle': 'Sandbox playground.',
+    'shell.sandboxBannerBody': 'Fake banks in their own database — your production data is untouched. Log out and back in with your production secret to return to it.',
+    'shell.bootFailTitle': 'FinStore couldn’t reach its server.',
+    'shell.bootFailBody': 'Start the server (or check it is still running) and try again.',
+    'shell.tryAgain': 'Try again',
+    'shell.loading': 'Loading {what}…',
+    'shell.loadingDefault': 'Loading…',
+    'shell.retry': 'Retry',
+    'shell.undo': 'Undo',
+    'shell.save': 'Save',
+    'shell.saving': 'Saving…',
+    'shell.cancel': 'Cancel',
+    'shell.close': 'Close',
+    'shell.delete': 'Delete',
+    'shell.remove': 'Remove',
+    'shell.edit': 'Edit',
+    'shell.add': 'Add',
+    'shell.off': 'Off',
+    'shell.on': 'On',
+
+    // Accounts & Settings page
+    'accounts.title': 'Accounts & settings',
+    'accounts.sub': 'Bank sources, app settings, and your data',
+    'accounts.tab.sources': 'Sources',
+    'accounts.tab.preferences': 'Settings',
+    'accounts.tab.data': 'Your data',
+
+    // App Settings card
+    'settings.app.title': 'App settings',
+    'settings.app.info': 'Choose your language, appearance, and display defaults. Saved to this FinStore server.',
+    'settings.app.language': 'Language',
+    'settings.app.languageHint': 'Interface language across FinStore',
+    'settings.app.appearance': 'Appearance',
+    'settings.app.appearanceHint': 'Light, dark, or match your device',
+    'settings.app.theme.system': 'System',
+    'settings.app.theme.light': 'Light',
+    'settings.app.theme.dark': 'Dark',
+    'settings.app.privacy': 'Privacy mode',
+    'settings.app.privacyHint': 'Blur dollar amounts on screen',
+    'settings.app.saved': 'Settings updated.',
+
+    // Profile card
+    'profile.title': 'About you',
+    'profile.info': 'Decides which tax, retirement and debt tools show. Nothing here leaves this FinStore.',
+    'profile.name': 'Name',
+    'profile.nameHint': 'What the sidebar calls this FinStore',
+    'profile.taxResidence': 'Tax residence',
+    'profile.usFiling': 'US filing status',
+    'profile.work': 'Work',
+    'profile.employee': 'Employee',
+    'profile.selfEmployed': 'Self-employed',
+    'profile.workplacePlan': 'Workplace plan',
+    'profile.workplacePlanHint': 'What your 401(k) or pension offers',
+    'profile.afterTax': 'After-tax contributions',
+    'profile.employerMatch': 'Employer match',
+    'profile.matchNone': 'None',
+    'profile.matchFormula': 'A share of pay',
+    'profile.matchDollars': 'A dollar figure',
+    'profile.creditCards': 'Credit cards',
+    'profile.cardsInFull': 'Paid in full every month',
+    'profile.cardsCarry': 'I carry a balance',
+    'profile.homeCurrency': 'Home currency',
+    'profile.homeCurrencyHint': 'What every page opens on',
+    'profile.cashBuffer': 'Cash buffer',
+    'profile.cashBufferHint': 'kept back from safe to spend',
+    'profile.save': 'Save',
+    'profile.saveFirst': 'Save — this is me',
+    'profile.saved': 'Profile saved.',
+    'profile.country.US': 'United States',
+    'profile.country.CA': 'Canada',
+
+    // Data / Account / Auto-sync / Export
+    'data.autoSync': 'Automatic sync',
+    'data.everyDayAt': 'every day at',
+    'data.nextSync': 'Next sync',
+    'data.lastRun': 'Last run',
+    'data.export': 'Export',
+    'data.exportAll': 'Everything (JSON)',
+    'data.checklist': 'Finish setting up',
+    'data.account': 'Account',
+    'data.status': 'Status',
+    'data.statusDemo': 'Demo data, no Plaid account connected',
+    'data.statusLoggedIn': 'Logged in · {mode}',
+    'data.linkedInstitutions': 'Linked institutions',
+    'data.demoInstitutions': '0 (demo institutions)',
+    'data.lastBackup': 'Last backup',
+    'data.lastSync': 'Last sync',
+    'data.never': 'never',
+    'data.noneYet': 'none yet',
+    'data.logOut': 'Log out',
+    'data.logOutBtn': 'Log out, keep my data',
+    'data.logOutDemo': 'Demo data has no Plaid account to log out of. Use "Set up real accounts" to connect Plaid.',
+    'data.startFresh': 'Start fresh',
+    'data.resetDemo': 'Reset demo data',
+    'data.resetSandbox': 'Reset sandbox',
+    'data.eraseProd': 'Erase production data',
+
+    // Home page
+    'home.title': 'Home',
+    'home.netWorth': 'Net worth',
+    'home.thisMonth': 'This month',
+    'home.whatsComing': 'What’s coming',
+    'home.safeToSpend': 'Safe to spend',
+    'home.needsYou': 'Worth your attention',
+    'home.goals': 'Goals',
+    'home.allGoals': 'All goals',
+    'home.openWealth': 'Open Wealth',
+    'home.openSpending': 'Open Spending',
+    'home.openReview': 'Review queue',
+    'home.saved': 'Saved',
+    'home.market': 'Market',
+    'home.accountsAdded': 'Accounts added',
+    'home.spent': 'Spent',
+    'home.moneyIn': 'Money in',
+    'home.kept': 'Kept',
+    'home.savingsRate': 'Savings rate',
+    'home.waitingSync': 'Waiting for your accounts to catch up.',
+    'home.period.1': '1d',
+    'home.period.7': '7d',
+    'home.period.30': '30d',
+    'home.period.90': '90d',
+    'home.period.365': '1y',
+
+    // Spending (Month) page
+    'spending.title': 'Spending',
+    'spending.sub': 'Where it went, budgets, and recurring bills',
+    'spending.tab.table': 'Overview',
+    'spending.tab.year': 'Year',
+    'spending.tab.review': 'Review',
+    'spending.tab.flow': 'Flow',
+    'spending.period.this_month': 'This month',
+    'spending.period.last_month': 'Last month',
+    'spending.period.month': 'A month',
+    'spending.period.ytd': 'Year to date',
+    'spending.period.custom': 'Custom range',
+    'spending.byCategory': 'By category',
+    'spending.totals': 'Totals',
+    'spending.category': 'Category',
+    'spending.total': 'Total',
+    'spending.perMonth': 'Per month',
+    'spending.upcoming': 'Upcoming',
+    'spending.recurring': 'Recurring',
+    'spending.addBill': 'Add a bill',
+    'spending.billsSpend': 'Bills & subscriptions',
+    'spending.billsCash': 'Pay & payments',
+
+    // Transactions page
+    'tx.title': 'Transactions',
+    'tx.sub': 'Every charge, payment and deposit',
+    'tx.tab.all': 'All',
+    'tx.tab.review': 'To review',
+    'tx.tab.rules': 'Rules',
+    'tx.searchPlaceholder': 'Search merchants or notes…',
+    'tx.importCsv': 'Import CSV',
+    'tx.addTx': 'Add transaction',
+    'tx.date': 'Date',
+    'tx.merchant': 'Merchant',
+    'tx.account': 'Account',
+    'tx.category': 'Category',
+    'tx.amount': 'Amount',
+    'tx.showMore': 'Show more',
+
+    // Wealth page
+    'wealth.title': 'Wealth',
+    'wealth.sub': 'What you own and owe, and how it’s growing',
+    'wealth.tab.networth': 'Net worth',
+    'wealth.tab.investments': 'Investments',
+    'wealth.tab.equity': 'Equity',
+    'wealth.tab.debt': 'Debt',
+    'wealth.worthKnowing': 'Worth knowing',
+
+    // Plan page
+    'plan.title': 'Plan',
+    'plan.sub': 'Goals, contribution room and tax season',
+    'plan.tab.goals': 'Goals',
+    'plan.tab.room': 'Contribution room',
+    'plan.tab.tax': 'Tax season',
+    'plan.editProfile': 'Edit your profile',
+    'plan.noRoom': 'No contribution room to track for the countries in your profile.',
+
+    // Setup & Login
+    'setup.title': 'Connect Plaid',
+    'setup.sub': 'Link your banks through your own free Plaid account. Keys and data stay on your server at {url}.',
+    'setup.guideTitle': 'How to get your Plaid keys',
+    'setup.step1.title': 'Create a free Plaid account',
+    'setup.step1.body': 'Sign up at',
+    'setup.step2.title': 'Apply for the free Trial plan',
+    'setup.step2.body': 'Enable Transactions, Investments, and Liabilities (plus Canada under Countries if needed).',
+    'setup.step2.warn': 'Apply for the Trial plan, not general “Production access” — a pending Production application locks you out of the free Trial.',
+    'setup.step3.title': 'Add your redirect URI',
+    'setup.step3.body': 'In Developers → API → Allowed redirect URIs, add this exact address (trailing slash required):',
+    'setup.step4.title': 'Copy your keys',
+    'setup.step4.body': 'In Developers → Keys, copy your client_id and Production secret and paste them below.',
+    'setup.pasteTitle': 'Paste your keys',
+    'setup.clientId': 'Client ID',
+    'setup.clientIdPlaceholder': 'Paste client_id',
+    'setup.secret': 'Production secret',
+    'setup.secretPlaceholder': 'Paste Production secret',
+    'setup.saveVerify': 'Save & verify',
+    'setup.checking': 'Checking with Plaid…',
+    'setup.exploreDemo': 'Explore with demo data first',
+    'setup.privacyNote': 'Verified against Plaid and stored only on this server. Bank logins happen on your bank’s own pages — FinStore never sees a password.',
+    'setup.copy': 'Copy',
+    'setup.copied': 'Copied',
+    'setup.showSecret': 'Show secret',
+    'setup.hideSecret': 'Hide secret',
+    'login.title': 'Log in',
+    'login.body': 'You’re logged out. Your data and bank connections are kept — paste your Plaid client_id and Production secret to resume syncing.',
+    'login.showGuide': 'Where do I find my keys?',
+    'login.hideGuide': 'Hide the key guide',
+    'login.erase': 'Erase all data on this server instead…',
+
+    // Sources & Manual
+    'sources.connect': '+ Connect institution',
+    'sources.syncNow': 'Sync now',
+    'sources.working': 'Working…',
+    'sources.linkedTitle': 'Linked institutions',
+    'manual.title': 'Added by you',
+    'manual.add': 'Add something',
+
+    // Categories & AI & Palette
+    'categories.title': 'Categories',
+    'categories.newPlaceholder': 'New category',
+    'ai.title': 'Ask FinStore',
+    'palette.placeholder': 'Search pages, accounts, merchants, or ask a question…',
+    'palette.goTo': 'Go to',
+    'palette.actions': 'Actions',
+    'palette.ask': 'Ask',
+    'palette.export': 'Export your data',
+    'palette.exportMeta': 'CSV per table, or one JSON backup',
+  },
+
+  zh: {
+    // Navigation & shell
+    'nav.home': '首页',
+    'nav.spending': '支出',
+    'nav.transactions': '交易明细',
+    'nav.activity': '明细',
+    'nav.wealth': '资产',
+    'nav.plan': '规划',
+    'nav.accounts': '账户与设置',
+    'nav.accountsShort': '账户',
+    'nav.settings': '设置',
+    'shell.searchOrAsk': '搜索或提问',
+    'shell.syncNow': '立即同步',
+    'shell.syncing': '同步中…',
+    'shell.syncErrors': '同步出错',
+    'shell.needsAttention': '需要处理',
+    'shell.syncedAgo': '已同步 · {ago}',
+    'shell.dataThrough': '数据截至 {date}',
+    'shell.showAmounts': '显示金额',
+    'shell.hideAmounts': '隐藏金额',
+    'shell.hideAmountsTip': '隐藏金额（适合投屏或分享）',
+    'shell.demoBadge': '演示',
+    'shell.sandboxBadge': '沙盒',
+    'shell.demoBannerTitle': '演示数据。',
+    'shell.demoBannerBody': '这是连接真实账户后的效果示例，当前数据并非真实账单。',
+    'shell.demoBannerAction': '连接真实账户',
+    'shell.sandboxBannerTitle': '沙盒测试模式。',
+    'shell.sandboxBannerBody': '当前使用测试银行数据，不影响正式账本。退出后使用 Production 密钥登录即可切回。',
+    'shell.bootFailTitle': 'FinStore 无法连接到本地服务。',
+    'shell.bootFailBody': '请确认后端服务已启动，然后重试。',
+    'shell.tryAgain': '重试',
+    'shell.loading': '正在加载{what}…',
+    'shell.loadingDefault': '加载中…',
+    'shell.retry': '重试',
+    'shell.undo': '撤销',
+    'shell.save': '保存',
+    'shell.saving': '保存中…',
+    'shell.cancel': '取消',
+    'shell.close': '关闭',
+    'shell.delete': '删除',
+    'shell.remove': '移除',
+    'shell.edit': '编辑',
+    'shell.add': '添加',
+    'shell.off': '关',
+    'shell.on': '开',
+
+    // Accounts & Settings page
+    'accounts.title': '账户与设置',
+    'accounts.sub': '银行数据源、应用设置与本地数据管理',
+    'accounts.tab.sources': '数据源',
+    'accounts.tab.preferences': '设置',
+    'accounts.tab.data': '我的数据',
+
+    // App Settings card
+    'settings.app.title': '应用设置',
+    'settings.app.info': '调整界面语言、外观主题与隐私显示，设置会保存在你的 FinStore 服务器上。',
+    'settings.app.language': '语言 / Language',
+    'settings.app.languageHint': '切换 FinStore 界面显示语言',
+    'settings.app.appearance': '外观主题',
+    'settings.app.appearanceHint': '浅色、深色或跟随系统',
+    'settings.app.theme.system': '跟随系统',
+    'settings.app.theme.light': '浅色',
+    'settings.app.theme.dark': '深色',
+    'settings.app.privacy': '隐私模式',
+    'settings.app.privacyHint': '模糊显示页面上的所有金额数字',
+    'settings.app.saved': '设置已保存。',
+
+    // Profile card
+    'profile.title': '个人资料',
+    'profile.info': '决定显示哪些税务、退休供款额度与债务工具。所有信息仅保存在本地。',
+    'profile.name': '账本名称',
+    'profile.nameHint': '侧边栏显示的 FinStore 名称',
+    'profile.taxResidence': '税务居住地',
+    'profile.usFiling': '美国报税身份',
+    'profile.work': '职业类型',
+    'profile.employee': '受雇员工',
+    'profile.selfEmployed': '自由职业 / 自雇',
+    'profile.workplacePlan': '企业退休计划',
+    'profile.workplacePlanHint': '你的 401(k) 或养老金是否支持税后供款',
+    'profile.afterTax': '支持税后供款 (After-tax)',
+    'profile.employerMatch': '雇主匹配 (Match)',
+    'profile.matchNone': '无',
+    'profile.matchFormula': '按薪资比例',
+    'profile.matchDollars': '固定金额',
+    'profile.creditCards': '信用卡还款习惯',
+    'profile.cardsInFull': '每月全额还清',
+    'profile.cardsCarry': '保留部分结余',
+    'profile.homeCurrency': '默认币种',
+    'profile.homeCurrencyHint': '各页面默认打开的货币',
+    'profile.cashBuffer': '现金安全垫',
+    'profile.cashBufferHint': '计算“可安心支配”时预留的最低余额',
+    'profile.save': '保存',
+    'profile.saveFirst': '保存设置',
+    'profile.saved': '个人资料已保存。',
+    'profile.country.US': '美国 (US)',
+    'profile.country.CA': '加拿大 (CA)',
+
+    // Data / Account / Auto-sync / Export
+    'data.autoSync': '自动同步',
+    'data.everyDayAt': '每天于',
+    'data.nextSync': '下次同步',
+    'data.lastRun': '上次执行',
+    'data.export': '数据导出',
+    'data.exportAll': '全部数据 (JSON)',
+    'data.checklist': '完成初始配置',
+    'data.account': '当前账户状态',
+    'data.status': '状态',
+    'data.statusDemo': '演示模式，尚未连接 Plaid 账户',
+    'data.statusLoggedIn': '已登录 · {mode}',
+    'data.linkedInstitutions': '已连接金融机构',
+    'data.demoInstitutions': '0（演示机构）',
+    'data.lastBackup': '上次备份',
+    'data.lastSync': '上次同步',
+    'data.never': '从未',
+    'data.noneYet': '暂无',
+    'data.logOut': '退出登录',
+    'data.logOutBtn': '退出登录（保留本地数据）',
+    'data.logOutDemo': '演示模式没有已登录的 Plaid 账户，点击顶部“连接真实账户”即可开始配置。',
+    'data.startFresh': '重置数据',
+    'data.resetDemo': '重置演示数据',
+    'data.resetSandbox': '重置沙盒数据',
+    'data.eraseProd': '清空生产环境数据',
+
+    // Home page
+    'home.title': '首页',
+    'home.netWorth': '净资产',
+    'home.thisMonth': '本月收支',
+    'home.whatsComing': '近期预测',
+    'home.safeToSpend': '可安心支配',
+    'home.needsYou': '值得关注',
+    'home.goals': '目标进度',
+    'home.allGoals': '查看全部目标',
+    'home.openWealth': '查看资产',
+    'home.openSpending': '查看支出',
+    'home.openReview': '去核对',
+    'home.saved': '储蓄净增',
+    'home.market': '市场盈亏',
+    'home.accountsAdded': '新增账户',
+    'home.spent': '已支出',
+    'home.moneyIn': '收入',
+    'home.kept': '结余',
+    'home.savingsRate': '储蓄率',
+    'home.waitingSync': '等待账户数据同步更新。',
+    'home.period.1': '1天',
+    'home.period.7': '7天',
+    'home.period.30': '30天',
+    'home.period.90': '90天',
+    'home.period.365': '1年',
+
+    // Spending (Month) page
+    'spending.title': '支出',
+    'spending.sub': '消费分类、预算执行与周期性账单',
+    'spending.tab.table': '概览',
+    'spending.tab.year': '年度',
+    'spending.tab.review': '年度回顾',
+    'spending.tab.flow': '资金流向',
+    'spending.period.this_month': '本月',
+    'spending.period.last_month': '上月',
+    'spending.period.month': '指定月份',
+    'spending.period.ytd': '今年至今',
+    'spending.period.custom': '自定义日期',
+    'spending.byCategory': '按分类',
+    'spending.totals': '月度汇总',
+    'spending.category': '分类',
+    'spending.total': '合计',
+    'spending.perMonth': '月均',
+    'spending.upcoming': '近期账单',
+    'spending.recurring': '周期性收支',
+    'spending.addBill': '添加账单',
+    'spending.billsSpend': '账单与订阅',
+    'spending.billsCash': '工资与还款',
+
+    // Transactions page
+    'tx.title': '交易明细',
+    'tx.sub': '每一笔消费、转账与入账记录',
+    'tx.tab.all': '全部',
+    'tx.tab.review': '待核对',
+    'tx.tab.rules': '分类规则',
+    'tx.searchPlaceholder': '搜索商户名称或备注…',
+    'tx.importCsv': '导入 CSV',
+    'tx.addTx': '手动记账',
+    'tx.date': '日期',
+    'tx.merchant': '商户',
+    'tx.account': '账户',
+    'tx.category': '分类',
+    'tx.amount': '金额',
+    'tx.showMore': '加载更多',
+
+    // Wealth page
+    'wealth.title': '资产',
+    'wealth.sub': '资产与负债全貌及增长趋势',
+    'wealth.tab.networth': '净资产',
+    'wealth.tab.investments': '投资组合',
+    'wealth.tab.equity': '股权激励',
+    'wealth.tab.debt': '债务还款',
+    'wealth.worthKnowing': '值得了解',
+
+    // Plan page
+    'plan.title': '规划',
+    'plan.sub': '财务目标、免税供款额度与报税准备',
+    'plan.tab.goals': '目标',
+    'plan.tab.room': '供款额度',
+    'plan.tab.tax': '报税季',
+    'plan.editProfile': '编辑个人资料',
+    'plan.noRoom': '当前税务居住地暂无可追踪的供款额度。',
+
+    // Setup & Login
+    'setup.title': '连接 Plaid',
+    'setup.sub': '使用你自己的免费 Plaid 开发者账号连接银行。密钥与账本数据仅保存在 {url}。',
+    'setup.guideTitle': '如何获取 Plaid 密钥',
+    'setup.step1.title': '注册免费 Plaid 账号',
+    'setup.step1.body': '前往注册：',
+    'setup.step2.title': '申请免费 Trial 计划',
+    'setup.step2.body': '勾选 Transactions、Investments 和 Liabilities（若使用加拿大银行，请在 Countries 中启用 Canada）。',
+    'setup.step2.warn': '请申请免费的 Trial 计划，不要先提交通用的 “Production access” 申请，否则会失去免费 Trial 资格。',
+    'setup.step3.title': '添加回调地址 (Redirect URI)',
+    'setup.step3.body': '在 Developers → API → Allowed redirect URIs 中完整添加以下地址（必须保留末尾斜杠）：',
+    'setup.step4.title': '复制并粘贴密钥',
+    'setup.step4.body': '在 Developers → Keys 中复制 client_id 和 Production secret，粘贴到下方输入框。',
+    'setup.pasteTitle': '粘贴你的密钥',
+    'setup.clientId': 'Client ID',
+    'setup.clientIdPlaceholder': '粘贴 client_id',
+    'setup.secret': 'Production 密钥',
+    'setup.secretPlaceholder': '粘贴 Production secret',
+    'setup.saveVerify': '保存并验证',
+    'setup.checking': '正在向 Plaid 验证…',
+    'setup.exploreDemo': '先体验演示数据',
+    'setup.privacyNote': '密钥通过 Plaid 验证后仅保存在本机服务器。银行登录在银行官方页面完成，FinStore 绝不接触密码。',
+    'setup.copy': '复制',
+    'setup.copied': '已复制',
+    'setup.showSecret': '显示密钥',
+    'setup.hideSecret': '隐藏密钥',
+    'login.title': '登录',
+    'login.body': '你已退出登录，本地数据与银行连接均完整保留。粘贴 Plaid client_id 和 Production secret 即可恢复同步。',
+    'login.showGuide': '在哪里找到我的密钥？',
+    'login.hideGuide': '收起获取指南',
+    'login.erase': '改为清空此服务器上的所有数据…',
+
+    // Sources & Manual
+    'sources.connect': '+ 连接金融机构',
+    'sources.syncNow': '立即同步',
+    'sources.working': '处理中…',
+    'sources.linkedTitle': '已连接金融机构',
+    'manual.title': '手动添加的资产与负债',
+    'manual.add': '添加一项',
+
+    // Categories & AI & Palette
+    'categories.title': '自定义分类',
+    'categories.newPlaceholder': '新建分类名称',
+    'ai.title': '问 FinStore',
+    'palette.placeholder': '搜索页面、账户、商户，或直接提问…',
+    'palette.goTo': '前往',
+    'palette.actions': '操作',
+    'palette.ask': '提问',
+    'palette.export': '导出数据',
+    'palette.exportMeta': '按表导出 CSV，或一键导出完整 JSON 备份',
+  },
+};
+
+export function translate(lang, key, vars = null) {
+  const dict = STRINGS[lang] || STRINGS.en;
+  let text = Object.hasOwn(dict, key) ? dict[key] : (Object.hasOwn(STRINGS.en, key) ? STRINGS.en[key] : key);
+  if (vars) {
+    for (const [k, v] of Object.entries(vars)) {
+      text = text.replaceAll(`{${k}}`, String(v ?? ''));
+    }
+  }
+  return text;
+}
+
+const I18nCtx = createContext({
+  lang: 'en',
+  isZh: false,
+  theme: 'system',
+  setLang: () => {},
+  setTheme: () => {},
+  t: (k, v) => translate('en', k, v),
+});
+
+export function I18nProvider({ initialLang, initialTheme, children }) {
+  const [lang, setLangState] = useState(() => {
+    const start = initialLang || readLocal(LANG_KEY) || 'en';
+    return applyLang(start);
+  });
+  const [theme, setThemeState] = useState(() => {
+    const start = initialTheme || readLocal(THEME_KEY) || 'system';
+    return applyTheme(start);
+  });
+
+  useEffect(() => {
+    if (initialLang && (initialLang === 'en' || initialLang === 'zh') && initialLang !== lang) {
+      setLangState(applyLang(initialLang));
+    }
+  }, [initialLang]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (initialTheme && THEMES.includes(initialTheme) && initialTheme !== theme) {
+      setThemeState(applyTheme(initialTheme));
+    }
+  }, [initialTheme]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const setLang = useCallback((next) => {
+    setLangState(applyLang(next));
+  }, []);
+
+  const setTheme = useCallback((next) => {
+    setThemeState(applyTheme(next));
+  }, []);
+
+  const t = useCallback((key, vars) => translate(lang, key, vars), [lang]);
+
+  const value = useMemo(() => ({
+    lang,
+    isZh: lang === 'zh',
+    theme,
+    setLang,
+    setTheme,
+    t,
+  }), [lang, theme, setLang, setTheme, t]);
+
+  return <I18nCtx.Provider value={value}>{children}</I18nCtx.Provider>;
+}
+
+export function useI18n() {
+  return useContext(I18nCtx);
+}

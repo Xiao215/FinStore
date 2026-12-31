@@ -8,6 +8,7 @@ import Debt from '../debt.jsx';
 import Equity from '../equity.jsx';
 import { FindingsList, DEBT_KINDS } from '../findings.jsx';
 import { fallbackFeatures } from '../profile.jsx';
+import { useI18n } from '../i18n.jsx';
 
 // Wealth: am I getting richer?
 //
@@ -23,6 +24,7 @@ const TABS = [
 ];
 
 function Findings({ kinds, refreshKey, onNavigate, currency, tab }) {
+  const { t } = useI18n();
   const [data, setData] = useState(null);
   useEffect(() => { api('/insights').then(setData).catch(() => {}); }, [refreshKey]);
   if (!data) return null;
@@ -30,7 +32,7 @@ function Findings({ kinds, refreshKey, onNavigate, currency, tab }) {
   if (!mine.length) return null;
   return (
     <div className="card">
-      <h3>Worth knowing</h3>
+      <h3>{t('wealth.worthKnowing')}</h3>
       <FindingsList data={data} kinds={kinds} currency={currency} filters={false} onChanged={setData} onNavigate={onNavigate}
         here={(to) => to.page === 'Wealth' && to.params.tab === tab} />
     </div>
@@ -38,26 +40,23 @@ function Findings({ kinds, refreshKey, onNavigate, currency, tab }) {
 }
 
 export default function Wealth({ refreshKey, status, features: given, currency, args, onNavigate, onDataChanged }) {
-  const tab = TABS.some((t) => t.key === args?.tab) ? args.tab : 'networth';
+  const { t } = useI18n();
+  const tab = TABS.some((x) => x.key === args?.tab) ? args.tab : 'networth';
   const account = args?.account ? String(args.account) : null;
   const go = (params, opts) => onNavigate({ page: 'Wealth', params }, opts);
-  const setTab = (t) => go({ tab: t }, { replace: true, keepScroll: true });
-  // An account page is its own address, so Back returns to the list.
+  const setTab = (next) => go({ tab: next }, { replace: true, keepScroll: true });
   const openAccount = (id) => go({ tab: 'networth', account: id });
-  // The profile decides what shows (Settings → About you).
   const features = given || fallbackFeatures(status);
-  // The Debt tab is for a loan or a card balance carried. A link straight to it
-  // (a finding) still opens it.
-  const tabs = TABS.filter((t) => t.key !== 'debt' || features.debt || tab === 'debt')
-    // Equity: employer stock or unvested shares held, or a grant entered.
-    .filter((t) => t.key !== 'equity' || features.equity || tab === 'equity');
-  // Currency names and exchange rates only for someone holding more than one.
+  const tabs = TABS
+    .filter((x) => x.key !== 'debt' || features.debt || tab === 'debt')
+    .filter((x) => x.key !== 'equity' || features.equity || tab === 'equity')
+    .map((x) => ({ key: x.key, label: t(`wealth.tab.${x.key}`) }));
   const multi = !!features.multiCurrency;
 
   if (account) {
     return (
       <>
-        <PageHeader title="Wealth" />
+        <PageHeader title={t('wealth.title')} />
         <AccountPage id={account} refreshKey={refreshKey} onNavigate={onNavigate} onDataChanged={onDataChanged}
           onBack={() => go({ tab: 'networth' })} />
       </>
@@ -66,7 +65,7 @@ export default function Wealth({ refreshKey, status, features: given, currency, 
 
   return (
     <>
-      <PageHeader title="Wealth" sub="What you own and owe, and how it's growing"
+      <PageHeader title={t('wealth.title')} sub={t('wealth.sub')}
         tabs={<Tabs variant="page" value={tab} onChange={setTab} options={tabs} />} />
 
       {tab === 'networth' && <NetWorth refreshKey={refreshKey} currency={currency} multi={multi} onNavigate={onNavigate} onOpenAccount={openAccount} />}

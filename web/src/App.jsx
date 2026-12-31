@@ -2,15 +2,16 @@ import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useStat
 import { api, setServerToday } from './api.js';
 import {
   IconHome, IconCalendar, IconList, IconTrend, IconTarget, IconUser, IconSearch, IconSync,
-  IconEye, IconEyeOff, IconArrow, IconSpark, LogoMark,
+  IconEye, IconEyeOff, IconArrow, IconSpark, IconSettings, LogoMark,
 } from './icons.jsx';
+import { I18nProvider, useI18n } from './i18n.jsx';
 import CommandPalette, { usePaletteHotkey } from './palette.jsx';
 import { resolveRoute, toUrl, fromUrl } from './routes.js';
 import { ToastProvider } from './toast.jsx';
 import { TxDrawerProvider } from './drawer.jsx';
 import { fmtAgo, fmtDateShort, setPrivacyMode, Loading } from './ui.jsx';
 import { NotificationBell, NotificationSettings } from './notifications.jsx';
-import { useProfile, ProfilePrompt, fallbackFeatures } from './profile.jsx';
+import { useProfile, fallbackFeatures } from './profile.jsx';
 import { loadCategories } from './categories.jsx';
 import { AiPanel } from './ai.jsx';
 import { describeView } from './aicontext.js';
@@ -33,11 +34,11 @@ const PAGES = { Home, Month, Transactions, Wealth, Plan, Accounts };
 // in a phone's tab bar. Accounts & data — the plumbing — sits apart, on the
 // account card, because configuring isn't looking at money.
 const NAV = [
-  { page: 'Home', icon: IconHome },
-  { page: 'Month', icon: IconCalendar, label: 'Spending' },
-  { page: 'Transactions', icon: IconList, short: 'Activity' },
-  { page: 'Wealth', icon: IconTrend },
-  { page: 'Plan', icon: IconTarget },
+  { page: 'Home', icon: IconHome, labelKey: 'nav.home' },
+  { page: 'Month', icon: IconCalendar, labelKey: 'nav.spending' },
+  { page: 'Transactions', icon: IconList, labelKey: 'nav.transactions', shortKey: 'nav.activity' },
+  { page: 'Wealth', icon: IconTrend, labelKey: 'nav.wealth' },
+  { page: 'Plan', icon: IconTarget, labelKey: 'nav.plan' },
 ];
 
 const DISMISS_KEY = 'finstore_setup_dismissed';
@@ -50,10 +51,11 @@ const writeLocal = (k, v) => { try { if (v == null) window.localStorage.removeIt
 // Net-worth history only grows on days FinStore syncs, and a button hidden on
 // Connections was a reason the history had gaps.
 function SyncStatus({ status, onSynced, compact = false }) {
+  const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   const [, tick] = useState(0);
-  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 60000); return () => clearInterval(t); }, []);
+  useEffect(() => { const tm = setInterval(() => tick((n) => n + 1), 60000); return () => clearInterval(tm); }, []);
   const run = async () => {
     setBusy(true);
     setErr(null);
@@ -72,15 +74,15 @@ function SyncStatus({ status, onSynced, compact = false }) {
   // nothing about the bank that stopped answering a week ago.
   const fresh = status.freshness;
   const behind = fresh?.linked && (fresh.stale || fresh.problems.some((p) => p.status !== 'retrying'));
-  const label = busy ? 'Syncing…'
-    : err ? 'Sync had errors'
-    : behind && fresh.stale && fresh.dataAsOf ? `Data through ${fmtDateShort(fresh.dataAsOf)}`
-    : behind ? 'Needs attention'
+  const label = busy ? t('shell.syncing')
+    : err ? t('shell.syncErrors')
+    : behind && fresh.stale && fresh.dataAsOf ? t('shell.dataThrough', { date: fmtDateShort(fresh.dataAsOf) })
+    : behind ? t('shell.needsAttention')
     // The phone header has room for "4h ago", not "Synced 4h ago"; the icon says the rest.
-    : status.lastSync ? (compact ? fmtAgo(status.lastSync) : `Synced ${fmtAgo(status.lastSync)}`) : 'Sync now';
+    : status.lastSync ? (compact ? fmtAgo(status.lastSync) : t('shell.syncedAgo', { ago: fmtAgo(status.lastSync) })) : t('shell.syncNow');
   return (
     <button className={`sync-btn${behind ? ' stale' : ''}${err ? ' failed' : ''}`} onClick={run} disabled={busy}
-      title={err || (behind ? 'Some accounts have stopped syncing — sync now' : status.lastSync ? 'Sync now' : 'Nothing synced yet — sync now')}>
+      title={err || (behind ? t('shell.needsAttention') : t('shell.syncNow'))}>
       <IconSync size={14} className={busy ? 'spin' : ''} />
       <span>{label}</span>
     </button>
@@ -117,6 +119,16 @@ function routeFromAddress() {
 const initialRoute = () => (oauthReturn() ? { page: 'Accounts', params: { tab: 'sources' } } : routeFromAddress());
 
 export default function App() {
+  const [statusPrefs, setStatusPrefs] = useState({ language: null, theme: null });
+  return (
+    <I18nProvider initialLang={statusPrefs.language} initialTheme={statusPrefs.theme}>
+      <AppShell onStatusPrefs={setStatusPrefs} />
+    </I18nProvider>
+  );
+}
+
+function AppShell({ onStatusPrefs }) {
+  const { t } = useI18n();
   const [start] = useState(initialRoute);
   const [page, setPage] = useState(start.page);
   const [status, setStatus] = useState(null);
@@ -198,6 +210,7 @@ export default function App() {
     setServerToday(s.today);
       setStatus(s);
       setStatusError(null);
+      onStatusPrefs?.({ language: s.language || null, theme: s.theme || null });
       // The home currency is the default; the sidebar switch is a view. A saved
       // preference that changed (or a first load) resets the view to it.
       const homeChanged = lastHome.current !== s.homeCurrency;
@@ -220,7 +233,7 @@ export default function App() {
 
   // The profile decides which modules show (features); categories feed every
   // picker and label. Both reload with everything else.
-  const [profileData, setProfileData] = useProfile(refreshKey);
+  const [profileData] = useProfile(refreshKey);
   useEffect(() => { loadCategories(); }, [refreshKey]);
   const baseFeatures = profileData ? profileData.features : fallbackFeatures(status);
   // One currency control for the whole app. status.currencies is what is held
@@ -265,9 +278,9 @@ export default function App() {
     return (
       <div className="boot-fail">
         <LogoMark size={28} />
-        <h2>FinStore isn't answering</h2>
-        <p>{statusError.status === 403 ? 'This device isn\'t allowed to use this FinStore.' : statusError.status ? `The server answered with an error (${statusError.message}).` : 'The server couldn\'t be reached. It may be restarting.'}</p>
-        <button className="btn primary" onClick={() => { setStatusError(null); loadStatus(); }}>Try again</button>
+        <h2>{t('shell.bootFailTitle')}</h2>
+        <p>{statusError.status === 403 ? 'This device isn\'t allowed to use this FinStore.' : statusError.status ? `The server answered with an error (${statusError.message}).` : t('shell.bootFailBody')}</p>
+        <button className="btn primary" onClick={() => { setStatusError(null); loadStatus(); }}>{t('shell.tryAgain')}</button>
       </div>
     );
   }
@@ -290,7 +303,7 @@ export default function App() {
   // The person's own name for this FinStore (Settings → Preferences), in place
   // of "Production mode"; demo and sandbox data say so beside it.
   const label = status.label || 'FinStore';
-  const dataBadge = status.demo ? 'demo data' : status.mode === 'sandbox' ? 'sandbox' : null;
+  const dataBadge = status.demo ? t('shell.demoBadge') : status.mode === 'sandbox' ? t('shell.sandboxBadge') : null;
 
   return (
     <ToastProvider>
@@ -298,45 +311,43 @@ export default function App() {
         <div className="app">
           <nav className="sidebar" aria-label="Primary navigation">
             <div className="wordmark-row">
-              <div className="wordmark"><LogoMark size={26} /><span>FinStore<i className="dot">.</i></span></div>
+              <div className="wordmark"><LogoMark size={24} /><span>FinStore</span></div>
               {!phone && !showSetup && <NotificationBell onNavigate={go} />}
             </div>
-            {/* One door for finding and asking. The palette is the fastest route
-                to anything, and it is where a question starts: it hands the
-                question to the assistant panel. Asking once hid in here, shown
-                only with AI on, and nobody found it; now the label says so and
-                the Ask row is always offered. "/" still opens the panel. */}
             <button className="search-btn" onClick={() => setPaletteOpen(true)}>
               <IconSearch size={15} />
-              <span>Search or ask</span>
+              <span>{t('shell.searchOrAsk')}</span>
               <kbd>{/Mac|iP(hone|ad)/.test(navigator.platform) ? '⌘' : 'Ctrl '}K</kbd>
             </button>
-            {/* One pill marks the current page and slides to the next one, so
-                a move reads as a move rather than two items blinking. */}
             <div className="nav-list">
               <span className={`nav-pill${navIndex < 0 ? ' off' : ''}`} aria-hidden="true"
                 style={{ transform: `translateY(${Math.max(0, navIndex) * 38}px)` }} />
-              {NAV.map(({ page: p, icon: NavIcon, label: navLabel }) => (
+              {NAV.map(({ page: p, icon: NavIcon, labelKey }) => (
                 <button key={p} className={`nav-btn${page === p && !showSetup ? ' active' : ''}`} onClick={() => navTo(p)}
                   aria-current={page === p && !showSetup ? 'page' : undefined}>
-                  <NavIcon size={16} /><span>{navLabel || p}</span>
+                  <NavIcon size={16} /><span>{t(labelKey)}</span>
                 </button>
               ))}
             </div>
 
-            {/* The dock: everything about the app rather than the money — how
-                fresh the data is, hiding amounts, which currency, and the door
-                to Accounts & data — in one card, apart from navigation. */}
             <div className="dock">
               <div className="dock-row">
                 <SyncStatus status={status} onSynced={dataChanged} />
                 <button className={`icon-btn privacy-btn${privacy ? ' on' : ''}`} onClick={() => setPrivacy((v) => !v)}
-                  aria-pressed={privacy} aria-label={privacy ? 'Show amounts' : 'Hide amounts'} title={privacy ? 'Show amounts' : 'Hide amounts (for screen sharing)'}>
+                  aria-pressed={privacy} aria-label={privacy ? t('shell.showAmounts') : t('shell.hideAmounts')} title={privacy ? t('shell.showAmounts') : t('shell.hideAmountsTip')}>
                   {privacy ? <IconEyeOff size={15} /> : <IconEye size={15} />}
+                </button>
+                <button
+                  className={`icon-btn privacy-btn${page === 'Accounts' && pageArgs?.tab === 'preferences' && !showSetup ? ' on' : ''}`}
+                  onClick={() => navTo({ page: 'Accounts', params: { tab: 'preferences' } })}
+                  aria-label={t('nav.settings')}
+                  title={t('nav.settings')}
+                >
+                  <IconSettings size={15} />
                 </button>
               </div>
               {multiCurrency && (
-                <div className="seg cur-switch" title="Which currency the pages show — set the default under Accounts & data">
+                <div className="seg cur-switch" title={t('profile.homeCurrencyHint')}>
                   {status.currencies.map((c) => (
                     <button key={c} className={viewCurrency === c ? 'active' : ''} onClick={() => setCurrency(c)}>{c}</button>
                   ))}
@@ -347,7 +358,7 @@ export default function App() {
                 <span className="avatar"><IconUser size={15} /></span>
                 <span>
                   <span className="acct-line">{label}{dataBadge && <span className="demo-badge">{dataBadge}</span>}</span>
-                  <span className="acct-sub">Accounts &amp; data</span>
+                  <span className="acct-sub">{t('nav.accounts')}</span>
                 </span>
               </button>
             </div>
@@ -361,15 +372,15 @@ export default function App() {
           </nav>
 
           <main className="main">
-            {/* Phones lose the sidebar, so sync, currency, privacy, ask, search and bell ride along up here. */}
+            {/* Phones lose the sidebar, so sync, currency, privacy, ask, search, settings and bell ride along up here. */}
             {phone && (
               <div className="mobile-top">
-                <div className="wordmark"><LogoMark size={22} /><span>FinStore<i className="dot">.</i></span></div>
+                <div className="wordmark"><LogoMark size={22} /><span>FinStore</span></div>
                 <div className="row" style={{ gap: 2, flexWrap: 'nowrap' }}>
                   <SyncStatus status={status} onSynced={dataChanged} compact />
                   {multiCurrency && (
                     <button className="mobile-cur"
-                      aria-label={`Currency ${viewCurrency}, switch currency`}
+                      aria-label={`Currency ${viewCurrency}`}
                       onClick={() => {
                         const list = status.currencies || [];
                         const next = list[(list.indexOf(viewCurrency) + 1) % list.length];
@@ -379,15 +390,20 @@ export default function App() {
                     </button>
                   )}
                   <button className={`mobile-icon${privacy ? ' on' : ''}`}
-                    aria-pressed={privacy} aria-label={privacy ? 'Show amounts' : 'Hide amounts'}
+                    aria-pressed={privacy} aria-label={privacy ? t('shell.showAmounts') : t('shell.hideAmounts')}
                     onClick={() => setPrivacy((v) => !v)}>
                     {privacy ? <IconEyeOff size={17} /> : <IconEye size={17} />}
                   </button>
-                  <button className="mobile-icon" aria-label="Ask FinStore" onClick={() => openAi()}>
+                  <button className="mobile-icon" aria-label={t('ai.title')} onClick={() => openAi()}>
                     <IconSpark size={17} />
                   </button>
-                  <button className="mobile-icon" aria-label="Search or ask" onClick={() => setPaletteOpen(true)}>
+                  <button className="mobile-icon" aria-label={t('shell.searchOrAsk')} onClick={() => setPaletteOpen(true)}>
                     <IconSearch size={17} />
+                  </button>
+                  <button className={`mobile-icon${page === 'Accounts' && pageArgs?.tab === 'preferences' && !showSetup ? ' on' : ''}`}
+                    aria-label={t('nav.settings')}
+                    onClick={() => navTo({ page: 'Accounts', params: { tab: 'preferences' } })}>
+                    <IconSettings size={17} />
                   </button>
                   {!showSetup && <NotificationBell onNavigate={go} />}
                 </div>
@@ -399,23 +415,19 @@ export default function App() {
               </Suspense>
             ) : (
               <>
-                {/* Not-real data is said once, slimly, above the page — the
-                    page's own title is still the first thing that reads. */}
                 {status?.demo && (
                   <div className="demo-strip" role="note">
                     <span className="dot" aria-hidden="true" />
-                    <span><b>Demo data.</b> What FinStore looks like with accounts connected — nothing here is real.</span>
-                    <button className="strip-act" onClick={reopenSetup}>Set up real accounts <IconArrow size={13} /></button>
+                    <span><b>{t('shell.demoBannerTitle')}</b> {t('shell.demoBannerBody')}</span>
+                    <button className="strip-act" onClick={reopenSetup}>{t('shell.demoBannerAction')} <IconArrow size={13} /></button>
                   </div>
                 )}
                 {status?.mode === 'sandbox' && !status?.demo && (
                   <div className="demo-strip" role="note">
                     <span className="dot" aria-hidden="true" />
-                    <span><b>Sandbox playground.</b> Fake banks in their own database — your production data is untouched. Log out and back in with your production secret to return to it.</span>
+                    <span><b>{t('shell.sandboxBannerTitle')}</b> {t('shell.sandboxBannerBody')}</span>
                   </div>
                 )}
-                {/* key: a new page rises in; a tab or month change on the same
-                    page does not replay the entrance. */}
                 <div className="page-enter" key={page}>
                   <Suspense fallback={<Loading />}>
                     <Page
@@ -428,15 +440,9 @@ export default function App() {
                       navSeq={navSeq}
                       onNavigate={go}
                       onDataChanged={dataChanged}
-                      slots={page === 'Accounts' ? { notifications: <NotificationSettings /> }
-                        // "A few things about you" belongs on Home, under its
-                        // title rather than above it.
-                        : page === 'Home' ? {
-                          prompt: (
-                            <ProfilePrompt data={profileData} onSaved={(d) => { setProfileData(d); dataChanged(); }} onDismissed={setProfileData}
-                              onEdit={() => go({ page: 'Accounts', params: { tab: 'preferences' } })} />
-                          ),
-                        } : undefined}
+                      privacy={privacy}
+                      onTogglePrivacy={setPrivacy}
+                      slots={page === 'Accounts' ? { notifications: <NotificationSettings /> } : undefined}
                     />
                   </Suspense>
                 </div>
@@ -444,13 +450,11 @@ export default function App() {
             )}
           </main>
 
-          {/* Phones get the same destinations as a tab bar, plus Accounts —
-              there's no account card to reach it from at this width. */}
           <nav className="tabbar" aria-label="Mobile navigation">
-            {[...NAV, { page: 'Accounts', icon: IconUser, short: 'Accounts' }].map(({ page: p, icon: NavIcon, short, label: navLabel }) => (
+            {[...NAV, { page: 'Accounts', icon: IconUser, labelKey: 'nav.accountsShort', shortKey: 'nav.accountsShort' }].map(({ page: p, icon: NavIcon, labelKey, shortKey }) => (
               <button key={p} className={page === p && !showSetup ? 'active' : ''} onClick={() => navTo(p)}
                 aria-current={page === p && !showSetup ? 'page' : undefined}>
-                <NavIcon size={18} /><span>{short || navLabel || p}</span>
+                <NavIcon size={18} /><span>{t(shortKey || labelKey)}</span>
               </button>
             ))}
           </nav>

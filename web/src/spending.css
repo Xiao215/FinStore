@@ -107,12 +107,12 @@
    only type=text outside a .field). */
 .amount-range input, .period-bar input[type='date'], .save-filter input, .rule-edit input {
   font: inherit; font-size: 13px; color: var(--ink);
-  background: var(--surface); border: 1px solid var(--border);
-  border-radius: 10px; padding: 7px 10px; box-shadow: var(--shadow-1); min-width: 0;
+  background: var(--surface); border: 1px solid var(--border-strong);
+  border-radius: 8px; padding: 7px 10px; min-width: 0;
 }
 .amount-range input[type='date'], .period-bar input[type='date'] { width: auto; }
 .amount-range input:focus, .period-bar input:focus, .save-filter input:focus, .rule-edit input:focus {
-  outline: none; border-color: color-mix(in srgb, var(--brand) 55%, var(--border));
+  outline: none; border-color: var(--brand);
   box-shadow: 0 0 0 3px var(--accent-tint);
 }
 

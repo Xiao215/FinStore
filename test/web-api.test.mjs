@@ -17,6 +17,7 @@ import {
   fetchTransactions,
   makeTxLoader,
 } from '../web/src/api.js';
+import { applyLang } from '../web/src/locale.js';
 
 test('parseAmount accepts clean numbers, symbols, and commas, and rejects typos', () => {
   assert.equal(parseAmount('42'), 42);
@@ -80,6 +81,15 @@ test('catLabel and catPath format registered categories, subcategories, and unkn
   assert.equal(catPath('FOOD_AND_DRINK'), 'Food & drink');
   assert.equal(catLabel('CUSTOM_KEY'), 'Custom key');
   assert.equal(catLabel(null), 'Other');
+
+  applyLang('zh');
+  try {
+    assert.equal(catLabel('FOOD_AND_DRINK'), '餐饮');
+    assert.equal(catLabel('RENT_AND_UTILITIES'), '房租与水电');
+    assert.equal(catLabel(null), '其他');
+  } finally {
+    applyLang('en');
+  }
 });
 
 test('fetchTransactions paginates and deduplicates overlapping rows across pages', async () => {

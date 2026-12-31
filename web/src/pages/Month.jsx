@@ -11,6 +11,7 @@ import { useTxDrawer } from '../drawer.jsx';
 import { fmtDate, MonthNav, Loading, Empty, ErrorState, useMoneyTitle, PageHeader, Tabs } from '../ui.jsx';
 import { MonthStory } from '../ai.jsx';
 import YearReview from '../yearreview.jsx';
+import { useI18n } from '../i18n.jsx';
 import '../spending.css';
 
 // Spending (the page key stays "Month", so every link into it still lands).
@@ -300,6 +301,7 @@ function YearView({ currency, year, onYear, refreshKey, openTx }) {
 }
 
 export default function Month({ refreshKey, status, currency, args, navSeq, onNavigate, onDataChanged }) {
+  const { t } = useI18n();
   // Recomputed each render, so a tab left open across midnight moves with it.
   // The server's calendar wins over the browser's (see /api/status).
   const todayIso = status?.today || serverToday();
@@ -363,10 +365,17 @@ export default function Month({ refreshKey, status, currency, args, navSeq, onNa
   const monthFindings = period.kind === 'this_month' && findings
     ? findings.insights.filter((i) => MONTH_KINDS.has(i.kind) && i.currency === currency) : [];
 
+  const viewOptions = [
+    { key: 'table', label: t('spending.tab.table') },
+    { key: 'year', label: t('spending.tab.year') },
+    { key: 'review', label: t('spending.tab.review') },
+    { key: 'flow', label: t('spending.tab.flow') },
+  ];
+
   return (
     <>
-      <PageHeader title="Spending" sub="Where the money went, and what's already committed"
-        tabs={<Tabs variant="page" value={view} onChange={setView} options={VIEWS} />} />
+      <PageHeader title={t('spending.title')} sub={t('spending.sub')}
+        tabs={<Tabs variant="page" value={view} onChange={setView} options={viewOptions} />} />
 
       {view === 'year' ? (
         <YearView currency={currency} year={year} onYear={setYear} refreshKey={refreshKey} openTx={openTx} />

@@ -6,7 +6,7 @@
   position: fixed; inset: 0; z-index: 60;
   display: flex; justify-content: center; align-items: flex-start;
   padding: 12vh 16px 16px;
-  background: color-mix(in srgb, var(--ink) 34%, transparent);
+  background: rgba(10, 12, 16, 0.52);
   backdrop-filter: blur(3px);
   -webkit-backdrop-filter: blur(3px);
   animation: pal-in 120ms ease-out;
@@ -93,8 +93,8 @@
    has to sit under text on both themes without becoming the loudest thing in
    the list. */
 .pal mark {
-  background: color-mix(in srgb, var(--gold) 30%, transparent);
-  color: inherit; border-radius: 3px; padding: 0 1px;
+  background: var(--accent-tint);
+  color: var(--brand); border-radius: 3px; padding: 0 2px; font-weight: 560;
 }
 
 .pal-empty {

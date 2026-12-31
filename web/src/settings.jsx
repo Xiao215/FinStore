@@ -4,6 +4,7 @@ import Select from './select.jsx';
 import { fmtAgo, parseUtc, ErrorState, Loading, ProgressBar, Info } from './ui.jsx';
 import { useToast } from './toast.jsx';
 import { IconArrow, IconCheck } from './icons.jsx';
+import { useI18n, LANGUAGES, THEMES } from './i18n.jsx';
 
 const P = { fontSize: 13.5, color: 'var(--ink-2)', lineHeight: 1.7 };
 
@@ -23,8 +24,81 @@ const HOURS = Array.from({ length: 24 }, (_, h) => ({
 
 const when = (iso) => (iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'never');
 
+// App-wide preferences: language, appearance (light/dark/system), and privacy.
+// Saved immediately to localStorage and persisted to the FinStore server.
+export function AppSettingsCard({ onDataChanged, privacy = false, onTogglePrivacy }) {
+  const { lang, setLang, theme, setTheme, t } = useI18n();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+
+  const savePref = async (patch, applyLocal) => {
+    applyLocal();
+    setBusy(true);
+    try {
+      await api('/prefs', { method: 'PUT', body: patch });
+      onDataChanged?.();
+    } catch (e) {
+      toast(e.message || 'Could not save setting.', { tone: 'bad' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="card">
+      <h3>
+        {t('settings.app.title')}
+        <Info>{t('settings.app.info')}</Info>
+      </h3>
+      <div className="acct-row" style={{ alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <span>
+          <span className="name">{t('settings.app.language')}</span>
+          <span className="sub">{t('settings.app.languageHint')}</span>
+        </span>
+        <div className="seg" role="group" aria-label={t('settings.app.language')}>
+          {LANGUAGES.map((l) => (
+            <button key={l.key} type="button" disabled={busy} className={lang === l.key ? 'active' : ''}
+              onClick={() => { if (lang !== l.key) savePref({ language: l.key }, () => setLang(l.key)); }}>
+              {l.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="acct-row" style={{ alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <span>
+          <span className="name">{t('settings.app.appearance')}</span>
+          <span className="sub">{t('settings.app.appearanceHint')}</span>
+        </span>
+        <div className="seg" role="group" aria-label={t('settings.app.appearance')}>
+          {THEMES.map((k) => (
+            <button key={k} type="button" disabled={busy} className={theme === k ? 'active' : ''}
+              onClick={() => { if (theme !== k) savePref({ theme: k }, () => setTheme(k)); }}>
+              {t(`settings.app.theme.${k}`)}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {onTogglePrivacy && (
+        <div className="acct-row" style={{ alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <span>
+            <span className="name">{t('settings.app.privacy')}</span>
+            <span className="sub">{t('settings.app.privacyHint')}</span>
+          </span>
+          <div className="seg" role="group" aria-label={t('settings.app.privacy')}>
+            <button type="button" className={!privacy ? 'active' : ''} onClick={() => onTogglePrivacy(false)}>{t('shell.off')}</button>
+            <button type="button" className={privacy ? 'active' : ''} onClick={() => onTogglePrivacy(true)}>{t('shell.on')}</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // Daily background sync — server-side scheduler; this card is just its dial.
 export function AutoSyncCard() {
+  const { t } = useI18n();
   const toast = useToast();
   const [as, setAs] = useState(null);
   const [error, setError] = useState(null);
@@ -36,12 +110,12 @@ export function AutoSyncCard() {
     catch (e) { toast(e.message || 'Could not update automatic sync.', { tone: 'bad' }); }
   };
 
-  if (error) return <div className="card"><h3>Automatic sync</h3><ErrorState what="Automatic sync" error={error} onRetry={load} /></div>;
-  if (!as) return <div className="card"><h3>Automatic sync</h3><Loading /></div>;
+  if (error) return <div className="card"><h3>{t('data.autoSync')}</h3><ErrorState what={t('data.autoSync')} error={error} onRetry={load} /></div>;
+  if (!as) return <div className="card"><h3>{t('data.autoSync')}</h3><Loading /></div>;
   return (
     <div className="card">
       <h3>
-        Automatic sync
+        {t('data.autoSync')}
         <Info>
           Fetches balances and transactions once a day; each day's snapshot is what builds net-worth
           history. A missed time catches up when FinStore next runs, and a failed run retries every
@@ -50,23 +124,23 @@ export function AutoSyncCard() {
       </h3>
       <div className="row" style={{ gap: 14, alignItems: 'center', margin: '10px 0 4px' }}>
         <div className="seg">
-          <button className={as.enabled ? 'active' : ''} onClick={() => save({ enabled: true })}>On</button>
-          <button className={!as.enabled ? 'active' : ''} onClick={() => save({ enabled: false })}>Off</button>
+          <button className={as.enabled ? 'active' : ''} onClick={() => save({ enabled: true })}>{t('shell.on')}</button>
+          <button className={!as.enabled ? 'active' : ''} onClick={() => save({ enabled: false })}>{t('shell.off')}</button>
         </div>
         {as.enabled && (
           <>
-            <span style={{ fontSize: 13.5, color: 'var(--ink-2)' }}>every day at</span>
+            <span style={{ fontSize: 13.5, color: 'var(--ink-2)' }}>{t('data.everyDayAt')}</span>
             <Select value={as.hour} options={HOURS} minWidth={110} onChange={(hour) => save({ hour })} />
           </>
         )}
       </div>
       {as.enabled && (
         <>
-          <InfoRow label="Next sync">{as.overdue ? 'within a minute — catching up' : when(as.nextRun)}</InfoRow>
-          <InfoRow label="Last run">
+          <InfoRow label={t('data.nextSync')}>{as.overdue ? 'within a minute — catching up' : when(as.nextRun)}</InfoRow>
+          <InfoRow label={t('data.lastRun')}>
             {as.lastResult
               ? `${when(as.lastResult.at)} · ${as.lastResult.ok ? `${as.lastResult.synced} institution${as.lastResult.synced === 1 ? '' : 's'} ok` : (as.lastResult.error || `${as.lastResult.errors?.length} failed`)}${as.lastResult.auto ? '' : ' (manual)'}`
-              : 'not yet'}
+              : t('data.noneYet')}
           </InfoRow>
         </>
       )}
@@ -86,6 +160,7 @@ const TABLE_LABELS = {
 // that leaving is always possible; a download button is what makes that true
 // rather than merely stated.
 export function ExportCard() {
+  const { t } = useI18n();
   const [tables, setTables] = useState(null);
   useEffect(() => { api('/export').then((d) => setTables(d.tables)).catch(() => setTables([])); }, []);
   if (!tables) return null;
@@ -95,20 +170,20 @@ export function ExportCard() {
   return (
     <div className="card">
       <h3>
-        Export
+        {t('data.export')}
         <Info>
           CSV opens in any spreadsheet; the JSON file holds everything, for a backup. It leaves out bank
           access tokens: those are credentials, and a backup file shouldn't be able to reach your accounts.
         </Info>
       </h3>
       <div className="row" style={{ flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
-        {withRows.map((t) => (
-          <a className="btn" key={t.name} href={`/api/export/${t.name}.csv`} download>
-            {TABLE_LABELS[t.name] || t.name}
-            <span style={{ color: 'var(--muted)', marginLeft: 6 }}>{t.rows.toLocaleString()}</span>
+        {withRows.map((tb) => (
+          <a className="btn" key={tb.name} href={`/api/export/${tb.name}.csv`} download>
+            {TABLE_LABELS[tb.name] || tb.name}
+            <span style={{ color: 'var(--muted)', marginLeft: 6 }}>{tb.rows.toLocaleString()}</span>
           </a>
         ))}
-        <a className="btn primary" href="/api/export/all.json" download>Everything (JSON)</a>
+        <a className="btn primary" href="/api/export/all.json" download>{t('data.exportAll')}</a>
       </div>
     </div>
   );
@@ -209,6 +284,7 @@ export function SetupChecklist({ onNavigate, onHome = false, refreshKey }) {
 // Neither asks "are you sure?": each waits behind a toast with Undo, and only
 // runs once the toast has gone (toast.jsx).
 export default function Settings({ status }) {
+  const { t } = useI18n();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
@@ -250,7 +326,7 @@ export default function Settings({ status }) {
     <>
       <div className="card">
         <h3>
-          Account
+          {t('data.account')}
           <Info>
             FinStore runs on your own server{server ? ` at ${server}` : ''}. Nothing leaves it except the calls
             to Plaid that fetch your data, and AI requests if you switch AI on. Plaid keys and bank tokens are
@@ -258,45 +334,44 @@ export default function Settings({ status }) {
             own pages and never seen.
           </Info>
         </h3>
-        <InfoRow label="Status">
-          {pureDemo ? 'Demo data, no Plaid account connected' : `Logged in · ${status?.mode}`}
+        <InfoRow label={t('data.status')}>
+          {pureDemo ? t('data.statusDemo') : t('data.statusLoggedIn', { mode: status?.mode })}
         </InfoRow>
         {status?.clientId && <InfoRow label="Plaid client_id">{status.clientId}</InfoRow>}
-        <InfoRow label="Linked institutions">{pureDemo ? '0 (demo institutions)' : (status?.realItemCount ?? 0)}</InfoRow>
+        <InfoRow label={t('data.linkedInstitutions')}>{pureDemo ? t('data.demoInstitutions') : (status?.realItemCount ?? 0)}</InfoRow>
         {status?.deployment?.hosted && (
           <InfoRow label="Server">
             release {status.deployment.release} · started {fmtAgo(status.deployment.startedAt.replace('T', ' ').replace(/\.\d+Z$/, ''))}
           </InfoRow>
         )}
-        <InfoRow label="Last backup">
-          {status?.lastBackup ? fmtAgo(status.lastBackup.replace('T', ' ').replace('Z', '')) : 'none yet'}
+        <InfoRow label={t('data.lastBackup')}>
+          {status?.lastBackup ? fmtAgo(status.lastBackup.replace('T', ' ').replace('Z', '')) : t('data.noneYet')}
           {status?.backupOverdue ? ' — the nightly copy is overdue: check the server\'s disk and logs' : ''}
         </InfoRow>
         {status?.deployment?.hosted && (
           <InfoRow label="Off-device backup">
-            {status.offsite ? fmtAgo(status.offsite.at.replace('T', ' ').replace(/\.\d+Z$/, '')) : 'never'}
+            {status.offsite ? fmtAgo(status.offsite.at.replace('T', ' ').replace(/\.\d+Z$/, '')) : t('data.never')}
             {status.offsiteOverdue ? ' — run scripts/install-backup-pull.sh on your backup machine; until then the only copies are on this server' : ''}
           </InfoRow>
         )}
-        <InfoRow label="Last sync">{status?.lastSync ? `${fmtAgo(status.lastSync)} · ${parseUtc(status.lastSync).toLocaleString()}` : 'never'}</InfoRow>
+        <InfoRow label={t('data.lastSync')}>{status?.lastSync ? `${fmtAgo(status.lastSync)} · ${parseUtc(status.lastSync).toLocaleString()}` : t('data.never')}</InfoRow>
       </div>
 
       <div className="card">
         <h3>
-          Log out
+          {t('data.logOut')}
           {!pureDemo && (
             <Info>
               Removes your Plaid keys from the server and pauses syncing. Accounts, history and
               transactions stay, and so do your connections at Plaid; logging back in with the same keys
-              picks up where you left off. It is also how you switch between production and sandbox,
-              each of which keeps its own data.
+              picks up where you left off.
             </Info>
           )}
         </h3>
         {pureDemo ? (
-          <p style={P}>Demo data has no Plaid account to log out of. The setup wizard logs in with your own keys.</p>
+          <p style={P}>{t('data.logOutDemo')}</p>
         ) : (
-          <button className="btn" disabled={busy} onClick={logout}>Log out, keep my data</button>
+          <button className="btn" disabled={busy} onClick={logout}>{t('data.logOutBtn')}</button>
         )}
       </div>
 
@@ -304,19 +379,19 @@ export default function Settings({ status }) {
           connections; sandbox and demo are consequence-free playgrounds. */}
       {!pureDemo && status?.mode === 'production' ? (
         <div className="card danger-zone">
-          <h3>Erase production data</h3>
+          <h3>{t('data.eraseProd')}</h3>
           <p style={P}>
             Revokes your bank connections at Plaid, deletes all production data, its backups on the server,
             and your keys. Sandbox data is untouched. Copies already pulled off the server are yours to delete.
           </p>
           <button className="btn danger" disabled={busy}
             onClick={() => erase('Erasing production data in 10 seconds: connections revoked, data and backups deleted.')}>
-            Erase production data
+            {t('data.eraseProd')}
           </button>
         </div>
       ) : (
         <div className="card">
-          <h3>Start fresh</h3>
+          <h3>{t('data.startFresh')}</h3>
           <p style={P}>
             {pureDemo
               ? 'Clears the demo data and returns to the setup wizard.'
@@ -324,7 +399,7 @@ export default function Settings({ status }) {
           </p>
           <button className="btn" disabled={busy}
             onClick={() => erase(pureDemo ? 'Resetting demo data in a few seconds.' : 'Resetting the sandbox in a few seconds.')}>
-            {pureDemo ? 'Reset demo data' : 'Reset sandbox'}
+            {pureDemo ? t('data.resetDemo') : t('data.resetSandbox')}
           </button>
         </div>
       )}

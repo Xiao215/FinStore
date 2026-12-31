@@ -8,6 +8,7 @@ import { ReviewQueue, AddTransaction, describeRule, kindOptions, KIND_LABELS } f
 import { useToast } from '../toast.jsx';
 import { fmtRange } from '../review.jsx';
 import { IconFilter } from '../icons.jsx';
+import { useI18n } from '../i18n.jsx';
 import '../spending.css';
 
 // Transactions: the evidence. Every other page is a sum of these rows, so this
@@ -246,6 +247,7 @@ function SavedFilters({ saved, current, onApply, onChanged }) {
 }
 
 export default function Transactions({ refreshKey, status, features, args, navSeq, onNavigate }) {
+  const { t, isZh } = useI18n();
   const [data, setData] = useState(null);
   const [loadErr, setLoadErr] = useState(null);
   const [f, setF] = useState(() => fromArgs(args));
@@ -362,26 +364,25 @@ export default function Transactions({ refreshKey, status, features, args, navSe
 
   return (
     <>
-      <PageHeader title="Transactions"
+      <PageHeader title={t('tx.title')}
         sub={data ? <>
-          {total.toLocaleString()} transaction{total === 1 ? '' : 's'}
-          {filtered ? ' match' : ''}
+          {isZh ? `${total.toLocaleString()} 笔交易${filtered ? '匹配' : ''}` : `${total.toLocaleString()} transaction${total === 1 ? '' : 's'}${filtered ? ' match' : ''}`}
           {filtered && data.sums?.length ? <> · <span className="money">{sumLine(data.sums)}</span></> : ''}
         </> : '\u00a0'}
         actions={<>
           <AddTransaction accounts={manual} onDone={bump} />
           <button className="btn small"
             onClick={() => onNavigate({ page: 'Accounts', params: { tab: 'sources', import: true, account_id: f.account_id ? Number(f.account_id) : undefined } })}>
-            Import a CSV
+            {t('tx.importCsv')}
           </button>
         </>}
-        tabs={<Tabs variant="page" value={tab} onChange={(t) => {
-          setTab(t);
-          onNavigate?.({ page: 'Transactions', params: { ...(args || {}), tab: t === 'list' ? undefined : t } }, { replace: true, keepScroll: true });
+        tabs={<Tabs variant="page" value={tab} onChange={(next) => {
+          setTab(next);
+          onNavigate?.({ page: 'Transactions', params: { ...(args || {}), tab: next === 'list' ? undefined : next } }, { replace: true, keepScroll: true });
         }} options={[
-          { key: 'list', label: 'All' },
-          { key: 'review', label: 'To review', badge: reviewCount || null },
-          { key: 'rules', label: 'Rules', badge: rules?.rules.length || null },
+          { key: 'list', label: t('tx.tab.all') },
+          { key: 'review', label: t('tx.tab.review'), badge: reviewCount || null },
+          { key: 'rules', label: t('tx.tab.rules'), badge: rules?.rules.length || null },
         ]} />} />
 
       {tab === 'review' ? <ReviewQueue refreshKey={refreshKey} onChanged={bump} onOpen={setOpenRow} />

@@ -1,3 +1,5 @@
+import { getLang, dateLocale, CATEGORY_ZH } from './locale.js';
+
 // Every request carries X-FinStore: a header a page on another site cannot add
 // without a CORS preflight the server never approves (see server/security.js).
 export const API_HEADERS = { 'X-FinStore': '1' };
@@ -188,16 +190,23 @@ export function setCategories(list) {
   categoryIndex = next;
 }
 export const catLabel = (c) => {
+  if (getLang() === 'zh' && c && Object.hasOwn(CATEGORY_ZH, c)) return CATEGORY_ZH[c];
   const known = categoryIndex.get(c);
   if (known) return known.label;
-  if (!c) return 'Other';
+  if (!c) return getLang() === 'zh' ? '其他' : 'Other';
   const s = c.replace(/_/g, ' ').toLowerCase();
   return s[0].toUpperCase() + s.slice(1);
 };
 // "Food & drink › Coffee" for a sub-category; the plain label otherwise.
 export const catPath = (c) => {
   const known = categoryIndex.get(c);
-  return known?.parentLabel ? `${known.parentLabel} › ${known.label}` : catLabel(c);
+  if (known?.parentLabel) {
+    const parent = getLang() === 'zh' && known.parent && Object.hasOwn(CATEGORY_ZH, known.parent)
+      ? CATEGORY_ZH[known.parent]
+      : known.parentLabel;
+    return `${parent} › ${catLabel(c)}`;
+  }
+  return catLabel(c);
 };
 
 // Calendar dates travel as 'YYYY-MM-DD'. "Today" is the local wall-calendar day
@@ -237,5 +246,5 @@ export const addDays = (date, n) => new Date(Date.parse(`${date}T00:00:00Z`) + n
 
 export function fmtMonth(ym) {
   const [y, m] = ym.split('-').map(Number);
-  return new Date(y, m - 1, 1).toLocaleString('en-US', { month: 'short', year: 'numeric' });
+  return new Date(y, m - 1, 1).toLocaleString(dateLocale(), { month: 'short', year: 'numeric' });
 }

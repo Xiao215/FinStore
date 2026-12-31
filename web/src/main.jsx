@@ -1,7 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
-import '@fontsource-variable/fraunces';
+import '@fontsource-variable/inter';
 import './theme.css';
 // After theme.css, so the narrow-screen overrides win.
 import './mobile.css';

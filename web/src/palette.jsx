@@ -6,6 +6,7 @@ import {
   IconUser, IconSearch, IconCorner, IconChevron, IconRepeat, IconArrow, IconSpark, typeIcon,
 } from './icons.jsx';
 import { looksLikeQuestion } from './ai.jsx';
+import { useI18n } from './i18n.jsx';
 import './palette.css';
 
 // The command palette.
@@ -106,6 +107,7 @@ export function usePaletteHotkey(setOpen) {
 }
 
 export default function CommandPalette({ open, onClose, onNavigate, status, onDataChanged, onAsk, thread = null }) {
+  const { t } = useI18n();
   const [q, setQ] = useState('');
   const [results, setResults] = useState(null);
   const [active, setActive] = useState(0);
@@ -195,11 +197,8 @@ export default function CommandPalette({ open, onClose, onNavigate, status, onDa
   const groups = useMemo(() => {
     const needle = q.trim();
     const actions = [
-      // live: this row's meta is the only progress a sync ever reports, so it is
-      // announced rather than just drawn — someone who fired it from the keyboard
-      // has no reason to be watching one line of grey text.
-      { key: 'act-sync', text: 'Sync now', icon: IconRepeat, label: 'Sync now', meta: syncBlurb, live: true, action: 'sync' },
-      { key: 'act-export', text: 'Export your data', icon: IconArrow, label: 'Export your data', meta: 'CSV per table, or one JSON backup', nav: { page: 'Accounts', params: { tab: 'data' } } },
+      { key: 'act-sync', text: `Sync now ${t('shell.syncNow')}`, icon: IconRepeat, label: t('shell.syncNow'), meta: syncBlurb, live: true, action: 'sync' },
+      { key: 'act-export', text: `Export your data ${t('palette.export')}`, icon: IconArrow, label: t('palette.export'), meta: t('palette.exportMeta'), nav: { page: 'Accounts', params: { tab: 'data' } } },
     ];
     const pageItems = PAGES.map((p) => ({
       key: `page-${p.page}`, text: `${p.label || p.page} ${p.page} ${p.blurb} ${p.also}`, icon: p.icon,
@@ -215,9 +214,9 @@ export default function CommandPalette({ open, onClose, onNavigate, status, onDa
 
     if (!needle) {
       return [
-        ...(resume.length ? [{ key: 'resume', title: 'Ask', items: resume }] : []),
-        { key: 'pages', title: 'Go to', items: pageItems },
-        { key: 'actions', title: 'Actions', items: actions },
+        ...(resume.length ? [{ key: 'resume', title: t('palette.ask'), items: resume }] : []),
+        { key: 'pages', title: t('palette.goTo'), items: pageItems },
+        { key: 'actions', title: t('palette.actions'), items: actions },
       ];
     }
 
@@ -350,7 +349,7 @@ export default function CommandPalette({ open, onClose, onNavigate, status, onDa
             aria-activedescendant={flat.length ? `pal-opt-${current}` : undefined}
             autoComplete="off"
             spellCheck="false"
-            placeholder={aiOn ? 'Search, or ask a question about your money…' : 'Search pages, accounts, merchants — or ask a question…'}
+            placeholder={t('palette.placeholder')}
             value={q}
             onChange={(e) => { setQ(e.target.value); setActive(0); }}
           />

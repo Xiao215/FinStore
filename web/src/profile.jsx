@@ -3,6 +3,7 @@ import { api } from './api.js';
 import Select from './select.jsx';
 import { MoneyInput, Info } from './ui.jsx';
 import { useToast } from './toast.jsx';
+import { useI18n } from './i18n.jsx';
 
 // The profile: who the ledger belongs to, as far as deciding what to show
 // goes. Asked once — the first-run card below, or Settings at any time — and
@@ -49,50 +50,6 @@ export function useProfile(refreshKey) {
   return [data, setData];
 }
 
-const describe = (p) => {
-  const bits = [p.countries.map((c) => COUNTRY_LABELS[c] || c).join(' and ')];
-  bits.push(p.employment === 'self_employed' ? 'self-employed' : 'employee');
-  bits.push(p.paysCardsInFull ? 'cards paid in full' : 'carrying a card balance');
-  bits.push(`home currency ${p.homeCurrency}`);
-  return bits.join(' · ');
-};
-
-// The first-run card: shown until the profile has been saved once, or "not now".
-export function ProfilePrompt({ data, onSaved, onEdit, onDismissed }) {
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState(null);
-  if (!data || data.isSet || data.promptDismissed) return null;
-  const p = data.profile;
-  const confirm = async () => {
-    setBusy(true);
-    setErr(null);
-    try {
-      onSaved(await api('/profile', { method: 'PUT', body: {
-        countries: p.countries, employment: p.employment, paysCardsInFull: p.paysCardsInFull,
-        filingStatus: p.filingStatus, workplacePlan: p.workplacePlan,
-      } }));
-    } catch (e) { setErr(e.message); setBusy(false); }
-  };
-  const dismiss = async () => {
-    try { onDismissed(await api('/profile/dismiss', { method: 'POST', body: { dismissed: true } })); } catch (e) { setErr(e.message); }
-  };
-  return (
-    <div className="card profile-prompt">
-      <h3>A few things about you</h3>
-      <p className="hint" style={{ marginBottom: 8 }}>
-        FinStore shows the tax, retirement and debt tools that fit you. From your accounts it guessed:
-      </p>
-      <p style={{ fontSize: 13.5, marginBottom: 10 }}><b>{describe(p)}</b></p>
-      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-        <button className="btn primary" disabled={busy} onClick={confirm}>That's right</button>
-        <button className="btn" onClick={onEdit}>Change it</button>
-        <button className="link-btn" onClick={dismiss}>not now</button>
-      </div>
-      {err && <p className="hint bad" style={{ marginTop: 6 }}>{err}</p>}
-    </div>
-  );
-}
-
 function Row({ label, hint, children }) {
   return (
     <div className="acct-row" style={{ alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
@@ -119,6 +76,7 @@ const numOrNull = (s) => (String(s ?? '').trim() === '' ? null : Number(s));
 
 // Settings → Preferences: every answer, editable.
 export function ProfileCard({ status, onDataChanged }) {
+  const { t } = useI18n();
   const toast = useToast();
   const [data, setData] = useProfile(0);
   const [form, setForm] = useState(null);
@@ -179,7 +137,7 @@ export function ProfileCard({ status, onDataChanged }) {
       if (label !== (status?.label && status.label !== 'FinStore' ? status.label : '')) {
         await api('/prefs', { method: 'PUT', body: { label } });
       }
-      toast('Profile saved.');
+      toast(t('profile.saved'));
       onDataChanged?.();
     } catch (e) {
       setErr(e.message);
@@ -193,37 +151,37 @@ export function ProfileCard({ status, onDataChanged }) {
   return (
     <div className="card" id="profile">
       <h3>
-        About you
-        <Info>Decides which tax, retirement and debt tools show. Nothing here leaves this FinStore.</Info>
+        {t('profile.title')}
+        <Info>{t('profile.info')}</Info>
       </h3>
-      <Row label="Name" hint="What the sidebar calls this FinStore">
+      <Row label={t('profile.name')} hint={t('profile.nameHint')}>
         <input type="text" value={form.label} maxLength={24} placeholder="FinStore" style={{ width: 200 }}
           aria-label="Name for this FinStore" onChange={(e) => set({ label: e.target.value })} />
       </Row>
-      <Row label="Tax residence" hint={g('countries')}>
-        {Object.entries(COUNTRY_LABELS).map(([k, l]) => (
+      <Row label={t('profile.taxResidence')} hint={g('countries')}>
+        {Object.keys(COUNTRY_LABELS).map((k) => (
           <label key={k} className="row" style={{ gap: 6, fontSize: 13.5 }}>
-            <input type="checkbox" checked={form.countries.includes(k)} onChange={() => toggleCountry(k)} /> {l}
+            <input type="checkbox" checked={form.countries.includes(k)} onChange={() => toggleCountry(k)} /> {t(`profile.country.${k}`)}
           </label>
         ))}
       </Row>
       {form.countries.includes('US') && (
-        <Row label="US filing status">
+        <Row label={t('profile.usFiling')}>
           <Select value={form.filingStatus} options={FILING} minWidth={210} onChange={(v) => set({ filingStatus: v })} />
         </Row>
       )}
-      <Row label="Work" hint={g('employment')}>
+      <Row label={t('profile.work')} hint={g('employment')}>
         <Seg value={form.employment} onChange={(v) => set({ employment: v })}
-          options={[['employee', 'Employee'], ['self_employed', 'Self-employed']]} />
+          options={[['employee', t('profile.employee')], ['self_employed', t('profile.selfEmployed')]]} />
       </Row>
-      <Row label="Workplace plan" hint="What your 401(k) or pension offers">
+      <Row label={t('profile.workplacePlan')} hint={t('profile.workplacePlanHint')}>
         <label className="row" style={{ gap: 6, fontSize: 13.5 }}>
-          <input type="checkbox" checked={form.afterTax} onChange={(e) => set({ afterTax: e.target.checked })} /> After-tax contributions
+          <input type="checkbox" checked={form.afterTax} onChange={(e) => set({ afterTax: e.target.checked })} /> {t('profile.afterTax')}
         </label>
       </Row>
-      <Row label="Employer match">
+      <Row label={t('profile.employerMatch')}>
         <Seg value={form.matchType} onChange={(v) => set({ matchType: v })}
-          options={[['none', 'None'], ['formula', 'A share of pay'], ['dollars', 'A dollar figure']]} />
+          options={[['none', t('profile.matchNone')], ['formula', t('profile.matchFormula')], ['dollars', t('profile.matchDollars')]]} />
         {form.matchType === 'formula' && (
           <span className="row" style={{ gap: 6, fontSize: 13.5 }}>
             <input type="number" min="0" step="1" value={form.percent} onChange={(e) => set({ percent: e.target.value })} style={{ width: 64 }} aria-label="Match percent" />
@@ -237,20 +195,20 @@ export function ProfileCard({ status, onDataChanged }) {
             onCommit={(v) => set({ annual: v == null ? '' : String(v) })} />
         )}
       </Row>
-      <Row label="Credit cards" hint={g('paysCardsInFull')}>
+      <Row label={t('profile.creditCards')} hint={g('paysCardsInFull')}>
         <Seg value={form.paysCardsInFull} onChange={(v) => set({ paysCardsInFull: v })}
-          options={[[true, 'Paid in full every month'], [false, 'I carry a balance']]} />
+          options={[[true, t('profile.cardsInFull')], [false, t('profile.cardsCarry')]]} />
       </Row>
-      <Row label="Home currency" hint="What every page opens on">
+      <Row label={t('profile.homeCurrency')} hint={t('profile.homeCurrencyHint')}>
         <Select value={form.homeCurrency} minWidth={100} onChange={(v) => set({ homeCurrency: v })}
           options={[...new Set([...currencies, form.homeCurrency])].map((c) => ({ value: c, label: c }))} />
       </Row>
-      <Row label="Cash buffer" hint={form.cashBuffer == null ? `default, ${data.profile.cashBuffer?.amount ?? 500}` : 'kept back from safe to spend'}>
+      <Row label={t('profile.cashBuffer')} hint={form.cashBuffer == null ? `default, ${data.profile.cashBuffer?.amount ?? 500}` : t('profile.cashBufferHint')}>
         <MoneyInput value={form.cashBuffer} currency={form.homeCurrency} width={120} placeholder={String(data.profile.cashBuffer?.amount ?? 500)}
           onCommit={(v) => set({ cashBuffer: v })} />
       </Row>
       <div className="row" style={{ gap: 8, marginTop: 12 }}>
-        <button className="btn primary" disabled={busy} onClick={save}>{data.isSet ? 'Save' : 'Save — this is me'}</button>
+        <button className="btn primary" disabled={busy} onClick={save}>{data.isSet ? t('profile.save') : t('profile.saveFirst')}</button>
         {err && <span className="hint bad">{err}</span>}
       </div>
     </div>

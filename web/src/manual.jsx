@@ -4,6 +4,7 @@ import { Field, MoneyInput, fmtDate } from './ui.jsx';
 import { manualIcon, IconPlus, IconTrash, IconClose } from './icons.jsx';
 import Select from './select.jsx';
 import { useToast } from './toast.jsx';
+import { useI18n } from './i18n.jsx';
 
 // Everything a bank can't tell FinStore about: the condo, the car, the wallet,
 // the loan from your parents. These are ordinary accounts once they're saved —
@@ -248,6 +249,7 @@ function Row({ acct, onChanged, onRemove }) {
 }
 
 export default function ManualAccounts({ onDataChanged, refreshKey }) {
+  const { t } = useI18n();
   const [data, setData] = useState(null);
   const [adding, setAdding] = useState(false);
 
@@ -295,7 +297,7 @@ export default function ManualAccounts({ onDataChanged, refreshKey }) {
 
   return (
     <div className="card">
-      <h3>Added by you</h3>
+      <h3>{t('manual.title')}</h3>
       <p className="card-lede">A home, a car, a wallet, a loan: anything a bank feed can’t see. It counts everywhere a linked account does.</p>
 
       {!!data.accounts.length && (
@@ -322,7 +324,7 @@ export default function ManualAccounts({ onDataChanged, refreshKey }) {
           onSaved={() => { setAdding(false); changed(); }} />
       ) : (
         <button className="btn primary" style={{ marginTop: data.accounts.length ? 14 : 4 }} onClick={() => setAdding(true)}>
-          <IconPlus size={14} /> Add something
+          <IconPlus size={14} /> {t('manual.add')}
         </button>
       )}
     </div>

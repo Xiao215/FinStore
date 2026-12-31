@@ -5,9 +5,9 @@
 
 :root {
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --dur-1: 120ms;
-  --dur-2: 220ms;
-  --dur-3: 420ms;
+  --dur-1: 110ms;
+  --dur-2: 180ms;
+  --dur-3: 280ms;
 }
 
 .sr-only {
@@ -19,7 +19,7 @@
    `backwards` fill only: once the animation ends no transform is left on the
    element, so a fixed-position child (a popover, a modal) is never trapped
    inside a transformed ancestor. */
-@keyframes fs-enter { from { opacity: 0; transform: translateY(8px); } }
+@keyframes fs-enter { from { opacity: 0; transform: translateY(4px); } }
 .page-enter > *, .page-enter .home-grid > * {
   animation: fs-enter var(--dur-3) var(--ease-out) backwards;
 }
@@ -52,12 +52,13 @@
 @keyframes fs-grow { from { transform: scaleX(0); } }
 .pbar-fill { transform-origin: left center; animation: fs-grow 0.7s var(--ease-out) backwards; }
 
-/* ---------- clickable cards lift; static cards never move ---------- */
+/* ---------- clickable cards respond via hairline + subtle surface shift ---------- */
 button.card, .sugg.clickable, button.card.goal-strip {
-  transition: transform var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out), border-color var(--dur-2) ease;
+  transition: background var(--dur-2) ease, border-color var(--dur-2) ease;
 }
 button.card:hover, button.card.goal-strip:hover {
-  transform: translateY(-1px); box-shadow: var(--shadow-2);
+  border-color: var(--border-strong);
+  background: var(--surface-2);
 }
 
 /* ---------- the hero figure brightens when hovered (it opens Wealth) ---------- */

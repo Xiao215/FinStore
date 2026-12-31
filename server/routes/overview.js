@@ -72,8 +72,10 @@ router.get('/api/status', wrap(async (req, res) => {
   res.json({
     mode: plaidMode(), demo: isDemo(), loggedOut: isDemo() && anyRealDataOnDisk(),
     lastSync, itemCount, realItemCount, clientId, fx, ...currencyPrefs(),
-    // The name the sidebar shows for this FinStore (Settings → Preferences).
+    // The name, language and theme the app uses (Settings → Preferences).
     label: appLabel(),
+    language: appLanguage(),
+    theme: appTheme(),
     // The server's calendar, not the browser's: the Pi decides what "today" and
     // "this month" are, so a laptop in another time zone sees the same month.
     today: today(),
@@ -109,10 +111,20 @@ function currencyPrefs() {
 // The person's own name for this FinStore, in place of "Production mode".
 export const DEFAULT_LABEL = 'FinStore';
 export const LABEL_MAX = 24;
+export const LANGUAGES = ['en', 'zh'];
+export const THEMES = ['system', 'light', 'dark'];
 export const appLabel = () => getSetting('app_label') || DEFAULT_LABEL;
+export const appLanguage = () => {
+  const v = getSetting('language');
+  return LANGUAGES.includes(v) ? v : 'en';
+};
+export const appTheme = () => {
+  const v = getSetting('theme');
+  return THEMES.includes(v) ? v : 'system';
+};
 
 router.put('/api/prefs', wrap(async (req, res) => {
-  const { homeCurrency, label } = req.body || {};
+  const { homeCurrency, label, language, theme } = req.body || {};
   if (homeCurrency != null) {
     if (!activeCurrencies().includes(homeCurrency)) throw badRequest(`No accounts in ${homeCurrency}.`);
     setSetting('home_currency', homeCurrency);
@@ -128,7 +140,19 @@ router.put('/api/prefs', wrap(async (req, res) => {
     if (clean && clean !== DEFAULT_LABEL) setSetting('app_label', clean);
     else db.prepare(`DELETE FROM settings WHERE key = 'app_label'`).run();
   }
-  res.json({ ...currencyPrefs(), label: appLabel() });
+  if (language !== undefined) {
+    if (typeof language !== 'string' || !LANGUAGES.includes(language)) {
+      throw badRequest(`Language must be one of ${LANGUAGES.join(', ')}.`);
+    }
+    setSetting('language', language);
+  }
+  if (theme !== undefined) {
+    if (typeof theme !== 'string' || !THEMES.includes(theme)) {
+      throw badRequest(`Theme must be one of ${THEMES.join(', ')}.`);
+    }
+    setSetting('theme', theme);
+  }
+  res.json({ ...currencyPrefs(), label: appLabel(), language: appLanguage(), theme: appTheme() });
 }));
 
 // ---------- finish setting up ----------

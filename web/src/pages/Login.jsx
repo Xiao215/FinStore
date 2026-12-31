@@ -3,10 +3,12 @@ import { api } from '../api.js';
 import { LogoMark } from '../icons.jsx';
 import { useToast } from '../toast.jsx';
 import { GuideCards, KeyEntry } from './Setup.jsx';
+import { useI18n } from '../i18n.jsx';
 
 // Full-screen login: shown whenever keys are absent but real data exists.
 // The dashboard is unreachable in this state — logged out means logged out.
 export default function Login({ onLoggedIn, publicUrl }) {
+  const { t } = useI18n();
   const toast = useToast();
   const [showGuide, setShowGuide] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -36,27 +38,26 @@ export default function Login({ onLoggedIn, publicUrl }) {
   return (
     <div className="login-wrap">
       <div className="login-col">
-        <div className="wordmark login-brand"><LogoMark size={30} /><span>FinStore<i className="dot">.</i></span></div>
+        <div className="wordmark login-brand"><LogoMark size={28} /><span>FinStore</span></div>
 
         <div className="card">
-          <h3>Log in</h3>
+          <h3>{t('login.title')}</h3>
           <p style={{ fontSize: 13.5, color: 'var(--ink-2)', lineHeight: 1.65, marginBottom: 14 }}>
-            You&rsquo;re logged out. Your data and bank connections are kept — paste your Plaid
-            client_id and Production secret to resume syncing.
+            {t('login.body')}
           </p>
           <KeyEntry onConfigured={onLoggedIn} />
         </div>
 
         <div className="row" style={{ justifyContent: 'center', marginBottom: 18 }}>
           <button className="link-btn" onClick={() => setShowGuide((v) => !v)}>
-            {showGuide ? 'Hide the key guide' : 'Where do I find my keys?'}
+            {showGuide ? t('login.hideGuide') : t('login.showGuide')}
           </button>
         </div>
         {showGuide && <GuideCards publicUrl={publicUrl} />}
 
         <div className="row" style={{ justifyContent: 'center', marginTop: 8 }}>
           <button className="link-btn danger" disabled={busy} onClick={erase}>
-            Erase all data on this server instead…
+            {t('login.erase')}
           </button>
         </div>
         {msg && <p className="hint" style={{ color: 'var(--bad-text)', textAlign: 'center', marginTop: 8 }}>{msg}</p>}

@@ -2,25 +2,17 @@ import React, { useEffect, useState } from 'react';
 import { Tabs, PageHeader } from '../ui.jsx';
 import Sources from '../sources.jsx';
 import CsvImport from '../importer.jsx';
-import Settings, { AutoSyncCard, ExportCard, SetupChecklist } from '../settings.jsx';
+import Settings, { AppSettingsCard, AutoSyncCard, ExportCard, SetupChecklist } from '../settings.jsx';
 import { AiCard } from '../ai.jsx';
 import { ProfileCard } from '../profile.jsx';
 import { CategoriesCard } from '../categories.jsx';
+import { useI18n } from '../i18n.jsx';
 
-// Accounts & data: the plumbing, in one place.
-//
-// Connections (where the numbers come from) and Settings (how FinStore behaves,
-// and how to leave) were two destinations for one kind of visit — the rare one
-// where you're configuring rather than looking at money. They share a page so
-// the main navigation can be only about money.
+// Accounts & settings: bank sources, app settings (language, theme, profile,
+// categories, notifications, auto-sync, AI), and local data/account controls.
 
-const TABS = [
-  { key: 'sources', label: 'Sources' },
-  { key: 'preferences', label: 'Preferences' },
-  { key: 'data', label: 'Your data' },
-];
-
-export default function Accounts({ status, args, navSeq, refreshKey, onDataChanged, onNavigate, slots = {} }) {
+export default function Accounts({ status, args, navSeq, refreshKey, onDataChanged, onNavigate, slots = {}, privacy, onTogglePrivacy }) {
+  const { t } = useI18n();
   const [tab, setTabState] = useState(args?.tab || 'sources');
   useEffect(() => { setTabState(args?.tab || 'sources'); }, [navSeq]); // eslint-disable-line react-hooks/exhaustive-deps
   // The tab is part of the address, so a reload or Back lands on it again.
@@ -30,13 +22,19 @@ export default function Accounts({ status, args, navSeq, refreshKey, onDataChang
   useEffect(() => {
     if (args?.reconnect) onNavigate?.({ page: 'Accounts', params: { tab: args?.tab || 'sources' } }, { replace: true, keepScroll: true });
   }, [navSeq]); // eslint-disable-line react-hooks/exhaustive-deps
-  const setTab = (t) => { setTabState(t); onNavigate?.({ page: 'Accounts', params: { tab: t } }, { replace: true, keepScroll: true }); };
+  const setTab = (next) => { setTabState(next); onNavigate?.({ page: 'Accounts', params: { tab: next } }, { replace: true, keepScroll: true }); };
   const pureDemo = !!status?.demo;
+
+  const tabs = [
+    { key: 'sources', label: t('accounts.tab.sources') },
+    { key: 'preferences', label: t('accounts.tab.preferences') },
+    { key: 'data', label: t('accounts.tab.data') },
+  ];
 
   return (
     <>
-      <PageHeader title="Accounts & data" sub="Sources, preferences and your data"
-        tabs={<Tabs variant="page" value={tab} onChange={setTab} options={TABS} />} />
+      <PageHeader title={t('accounts.title')} sub={t('accounts.sub')}
+        tabs={<Tabs variant="page" value={tab} onChange={setTab} options={tabs} />} />
 
       {tab === 'sources' && (
         <>
@@ -51,6 +49,7 @@ export default function Accounts({ status, args, navSeq, refreshKey, onDataChang
 
       {tab === 'preferences' && (
         <>
+          <AppSettingsCard onDataChanged={onDataChanged} privacy={privacy} onTogglePrivacy={onTogglePrivacy} />
           {/* Who you are decides what shows; the home currency and cash buffer
               are part of it. Asked once at first run, changeable here. */}
           <ProfileCard status={status} onDataChanged={onDataChanged} />

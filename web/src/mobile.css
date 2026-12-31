@@ -13,17 +13,21 @@
   }
   .mobile-icon:hover, .mobile-icon:active { background: var(--wash); color: var(--ink); }
 
-  /* The phone header has to fit a 360px screen: the wordmark keeps its size,
-     the sync button gives way (ellipsis) before anything spills sideways. */
-  .mobile-top .wordmark { flex-shrink: 0; }
-  .mobile-top > .row { min-width: 0; flex-wrap: nowrap; }
-  .mobile-top .sync-btn { min-width: 0; padding: 5px 8px; }
-  .mobile-top .sync-btn span { overflow: hidden; text-overflow: ellipsis; }
-  .mobile-top .mobile-icon { width: 34px; height: 34px; flex-shrink: 0; }
+  /* The phone header has to fit a 360px screen: keep sync icon-only and
+     compact buttons so all controls fit cleanly without overlapping or spilling. */
+  .mobile-top { gap: 6px; }
+  .mobile-top .wordmark { flex-shrink: 0; font-size: 17px; }
+  .mobile-top > .row { min-width: 0; flex-wrap: nowrap; gap: 2px !important; }
+  .mobile-top .sync-btn {
+    flex: 0 0 auto; width: 30px; height: 30px; padding: 0;
+    justify-content: center; border-color: transparent; background: none;
+  }
+  .mobile-top .sync-btn span { display: none; }
+  .mobile-top .mobile-icon { width: 30px; height: 30px; flex-shrink: 0; }
   .mobile-top .mobile-icon.on { color: var(--brand); background: var(--accent-tint); }
   .mobile-cur {
-    flex-shrink: 0; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--border);
-    background: var(--surface); font: inherit; font-size: 11.5px; font-weight: 600;
+    flex-shrink: 0; padding: 3px 6px; border-radius: 7px; border: 1px solid var(--border);
+    background: var(--surface); font: inherit; font-size: 11px; font-weight: 600;
     color: var(--ink-2); cursor: pointer;
   }
 

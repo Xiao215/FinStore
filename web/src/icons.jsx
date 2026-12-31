@@ -65,26 +65,23 @@ export function typeIcon(type, subtype, manualKind) {
   return IconBank;
 }
 
-/* FinStore mark: three rising cream bars (savings that grow) with a gold coin
-   over the tallest, on the banker's-green tile. Solid shapes only, no hairlines,
-   so it stays crisp down to a 16px favicon (index.html draws the same shapes;
-   keep the two in step). */
+/* FinStore mark: precision geometric F monogram on a deep slate tile with a
+   crisp cobalt mid-beam. Solid vector shapes only so it stays razor-sharp down
+   to a 16px favicon (index.html mirrors the same geometry). */
 export function LogoMark({ size = 26 }) {
   return (
     <svg className="vault-mark" width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-      <rect width="32" height="32" rx="8" fill="#175943" />
-      <rect x="7" y="19.5" width="5" height="6" rx="1.2" fill="#f6efdd" />
-      <rect x="13.5" y="16" width="5" height="9.5" rx="1.2" fill="#f6efdd" />
-      <rect x="20" y="12.5" width="5" height="13" rx="1.2" fill="#f6efdd" />
-      <circle cx="22.5" cy="7.7" r="2.7" fill="#d9ad4a" />
+      <rect width="32" height="32" rx="8" fill="#0f172a" />
+      <rect x="0.5" y="0.5" width="31" height="31" rx="7.5" fill="none" stroke="rgba(255,255,255,0.14)" />
+      <rect x="9.5" y="8.5" width="4" height="15" rx="1" fill="#ffffff" />
+      <path d="M10.5 8.5H23.5L21 12.5H10.5V8.5Z" fill="#ffffff" />
+      <path d="M10.5 14.75H19.5L17.5 18.25H10.5V14.75Z" fill="#60a5fa" />
     </svg>
   );
 }
 
-/* Institution logo (Plaid base64 png) with letter-circle fallback in the bank's brand color */
-/* Deep steps of the ledger palette (charts.jsx hues, dropped to L≈0.48 so the
-   white initial clears 6:1) — an avatar is chrome, so it stays quieter than data. */
-const FALLBACK_COLORS = ['#934319', '#58519e', '#047045', '#745a06', '#8d3d67', '#01687f'];
+/* Institution logo (Plaid base64 png) with letter-circle fallback in a refined neutral/cool palette */
+const FALLBACK_COLORS = ['#1e3a8a', '#334155', '#4338ca', '#0f766e', '#6d28d9', '#0369a1'];
 const hashColor = (name) => FALLBACK_COLORS[[...(name || '?')].reduce((s, c) => s + c.charCodeAt(0), 0) % FALLBACK_COLORS.length];
 
 export function InstLogo({ name, logo, color, size = 26 }) {
@@ -103,3 +100,5 @@ export const IconSend = (p) => <I {...p}><path d="M12 19V5"/><path d="M6 11l6-6 
 export const IconStop = (p) => <I {...p}><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" stroke="none"/></I>;
 export const IconCopy = (p) => <I {...p}><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></I>;
 export const IconDownload = (p) => <I {...p}><path d="M12 4v11"/><path d="M7 10.5l5 5 5-5"/><path d="M5 20h14"/></I>;
+export const IconSettings = (p) => <I {...p}><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.2a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.2a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.2a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.2a1.7 1.7 0 0 0-1.4 1z"/></I>;
+export const IconGlobe = (p) => <I {...p}><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18z"/></I>;

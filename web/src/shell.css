@@ -6,9 +6,9 @@
 .cur-switch { width: 100%; }
 .cur-switch button { flex: 1; }
 .sync-btn {
-  flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px;
-  padding: 7px 10px; border: 1px solid var(--border); border-radius: 10px;
-  background: var(--surface); font: inherit; font-size: 12px; color: var(--ink-2); cursor: pointer;
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px;
+  padding: 6px 8px; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--surface); font: inherit; font-size: 11.5px; color: var(--ink-2); cursor: pointer;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .sync-btn:hover { background: var(--wash); color: var(--ink); }
@@ -72,9 +72,9 @@ body.privacy .insight-body:hover .insight-detail { filter: none; }
 
 /* The person's own name for FinStore, and the demo-data badge beside it. */
 .acct-line .demo-badge {
-  display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 999px; vertical-align: 1px;
-  font-size: 10px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase;
-  color: var(--gold); background: color-mix(in srgb, var(--gold) 14%, transparent);
+  display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 5px; vertical-align: 1px;
+  font-size: 10px; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase;
+  color: var(--brand); background: var(--accent-tint);
 }
 
 /* ---------- phone tab bar ---------- */
@@ -111,7 +111,7 @@ button.btn.small, a.btn.small { min-height: 28px; padding: 4px 10px; font-size: 
 /* ---------- drawer ---------- */
 .drawer-scrim {
   position: fixed; inset: 0; z-index: 60;
-  background: color-mix(in srgb, var(--ink) 22%, transparent);
+  background: rgba(10, 12, 16, 0.46);
   display: flex; justify-content: flex-end;
   animation: fs-fade 0.15s ease;
 }
@@ -209,7 +209,7 @@ button.btn.small, a.btn.small { min-height: 28px; padding: 4px 10px; font-size: 
 .home-hero:hover .stat-value { color: var(--brand); }
 .home-q .stat-delta .up { color: var(--good-text); }
 .home-q .stat-delta .down, .home-q .stat-value.down { color: var(--bad-text); }
-.seg.small button { padding: 3px 9px; font-size: 12px; }
+.seg.small button { padding: 3px 9px; font-size: 11.5px; }
 .nw-split { display: flex; flex-wrap: wrap; gap: 6px 22px; }
 .nw-split > span { display: flex; flex-direction: column; gap: 1px; }
 .nw-split b { font-size: 15px; font-weight: 620; font-variant-numeric: tabular-nums; }
@@ -314,9 +314,8 @@ button.link-name:hover { text-decoration-color: var(--baseline); color: var(--br
 .page-head.has-tabs { margin-bottom: 10px; }
 .ph-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; }
 .ph-titles { min-width: 0; }
-.page-head .page-title { margin: 0; font-size: 27px; }
-.page-head .page-title::after { display: none; }
-.page-head .page-sub { margin: 5px 0 0; }
+.page-head .page-title { margin: 0; font-size: 24px; }
+.page-head .page-sub { margin: 4px 0 0; }
 .ph-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 
 /* ---------- page tabs: an underline that slides, on a sticky row ---------- */
@@ -324,37 +323,38 @@ button.link-name:hover { text-decoration-color: var(--baseline); color: var(--br
 .page-tabs-row {
   position: sticky; top: 0; z-index: 20;
   display: flex; align-items: center;
-  margin: 0 -32px 22px; padding: 0 32px;
+  margin: 0 -36px 22px; padding: 0 36px;
+  background: var(--page);
   border-bottom: 1px solid var(--border);
-  transition: background 0.2s ease, box-shadow 0.2s ease;
+  transition: background 0.18s ease, box-shadow 0.18s ease;
 }
 .page-tabs-row.stuck {
-  background: color-mix(in srgb, var(--page) 84%, transparent);
-  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-  box-shadow: 0 6px 18px rgba(40, 33, 20, 0.06);
+  background: color-mix(in srgb, var(--page) 94%, transparent);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 1px 0 var(--border);
 }
 /* Once scrolled, the page's name slides in beside its tabs. */
 .ptr-title {
   flex-shrink: 0;
-  font-family: var(--font-display); font-size: 15px; font-weight: 620; letter-spacing: -0.2px;
+  font-family: var(--font-display); font-size: 14.5px; font-weight: 620; letter-spacing: -0.02em;
   white-space: nowrap; overflow: hidden; max-width: 0; opacity: 0; margin-right: 0;
-  transition: max-width 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s ease, margin-right 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: max-width 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.18s ease, margin-right 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.page-tabs-row.stuck .ptr-title { max-width: 240px; opacity: 1; margin-right: 26px; }
-.page-tabs { position: relative; display: flex; gap: 24px; overflow-x: auto; scrollbar-width: none; min-width: 0; }
+.page-tabs-row.stuck .ptr-title { max-width: 240px; opacity: 1; margin-right: 24px; }
+.page-tabs { position: relative; display: flex; gap: 22px; overflow-x: auto; scrollbar-width: none; min-width: 0; }
 .page-tabs::-webkit-scrollbar { display: none; }
 .page-tabs button {
   display: inline-flex; align-items: center;
-  font: inherit; font-size: 13.5px; color: var(--muted); background: none; border: 0;
-  padding: 11px 0 12px; cursor: pointer; white-space: nowrap; border-radius: 0;
-  transition: color 0.15s ease;
+  font: inherit; font-size: 13.5px; font-weight: 500; color: var(--muted); background: none; border: 0;
+  padding: 10px 0 11px; cursor: pointer; white-space: nowrap; border-radius: 0;
+  transition: color 0.14s ease;
 }
 .page-tabs button:hover { color: var(--ink); }
-.page-tabs button.active { color: var(--ink); font-weight: 620; }
+.page-tabs button.active { color: var(--ink); font-weight: 600; }
 .page-tabs-bar {
-  position: absolute; left: 0; bottom: 0; height: 2.5px; border-radius: 2px 2px 0 0;
-  background: linear-gradient(90deg, var(--gold), var(--brand));
-  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), width 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  position: absolute; left: 0; bottom: 0; height: 2px; border-radius: 2px 2px 0 0;
+  background: var(--ink);
+  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), width 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
   pointer-events: none;
 }
 @media (max-width: 760px) {
@@ -368,30 +368,30 @@ button.link-name:hover { text-decoration-color: var(--baseline); color: var(--br
 .nav-list .nav-btn { position: relative; z-index: 1; height: 36px; }
 .nav-list .nav-btn.active { background: none; }
 .nav-pill {
-  position: absolute; left: 0; right: 0; top: 0; height: 36px; border-radius: 10px;
+  position: absolute; left: 0; right: 0; top: 0; height: 36px; border-radius: 8px;
   background: var(--accent-tint); pointer-events: none;
-  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.15s ease;
+  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.14s ease;
 }
 .nav-pill::before {
-  content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0;
-  background: linear-gradient(180deg, var(--gold), var(--brand));
+  content: ''; position: absolute; left: 0; top: 8px; bottom: 8px; width: 2.5px; border-radius: 0 2px 2px 0;
+  background: var(--brand);
 }
 .nav-pill.off { opacity: 0; }
 
 /* ---------- the dock: sync, privacy, currency and the account, one card ---------- */
 .dock {
   margin-top: auto; display: flex; flex-direction: column; gap: 6px; padding: 6px;
-  background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow-1);
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
 }
-.dock-row { display: flex; gap: 6px; }
-.dock .sync-btn, .dock .privacy-btn { border-color: transparent; background: var(--wash); }
+.dock-row { display: flex; gap: 4px; align-items: center; }
+.dock .sync-btn, .dock .privacy-btn { border-color: transparent; background: var(--wash); border-radius: 8px; }
+.dock .privacy-btn { width: 28px; height: 28px; padding: 0; display: grid; place-items: center; flex-shrink: 0; }
 .dock .sync-btn:hover, .dock .privacy-btn:hover { border-color: var(--border); }
 .dock .privacy-btn.on { background: var(--accent-tint); }
-.dock .cur-switch { box-shadow: none; background: var(--wash); border-color: transparent; }
+.dock .cur-switch { border-color: transparent; }
 .dock .cur-switch button { padding: 4px 10px; font-size: 12px; }
-.dock .cur-switch button.active { background: var(--surface); box-shadow: var(--shadow-1); border-radius: 8px; }
 .dock-sep { height: 1px; background: var(--border); margin: 2px 4px; }
-.dock .account-btn { margin-top: 0; border: 0; background: none; padding: 6px 6px; }
+.dock .account-btn { margin-top: 0; border: 0; background: none; padding: 6px 6px; border-radius: 8px; }
 .dock .account-btn:hover { background: var(--wash); }
 .dock .account-btn.active { background: var(--accent-tint); }
 
@@ -399,30 +399,31 @@ button.link-name:hover { text-decoration-color: var(--baseline); color: var(--br
 .demo-strip {
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
   font-size: 12.5px; color: var(--ink-2);
-  padding: 7px 8px 7px 14px; margin: 0 0 22px; border-radius: 999px;
-  background: color-mix(in srgb, var(--gold) 8%, var(--surface));
-  border: 1px solid color-mix(in srgb, var(--gold) 26%, var(--border));
+  padding: 8px 10px 8px 14px; margin: 0 0 20px; border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
 }
-.demo-strip b { color: var(--ink); font-weight: 620; }
-.demo-strip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--gold); flex-shrink: 0; }
+.demo-strip b { color: var(--ink); font-weight: 600; }
+.demo-strip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--brand); flex-shrink: 0; }
 /* The sentence shrinks beside the dot rather than wrapping away from it. */
 .demo-strip > span:not(.dot) { flex: 1 1 220px; min-width: 0; }
 .demo-strip .strip-act {
   margin-left: auto; display: inline-flex; align-items: center; gap: 5px;
-  font: inherit; font-size: 12.5px; font-weight: 600; color: var(--brand);
-  background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; cursor: pointer;
-  transition: border-color 0.15s ease, gap 0.2s ease;
+  font: inherit; font-size: 12.5px; font-weight: 560; color: var(--ink);
+  background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: 7px; padding: 4px 11px; cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease, gap 0.18s ease;
 }
-.demo-strip .strip-act:hover { border-color: color-mix(in srgb, var(--brand) 40%, var(--border)); gap: 8px; }
+.demo-strip .strip-act:hover { background: var(--wash); border-color: color-mix(in srgb, var(--ink) 28%, transparent); gap: 7px; }
 @media (max-width: 760px) {
-  .demo-strip { border-radius: 14px; }
+  .demo-strip { border-radius: 10px; }
+  .demo-strip .dot { align-self: flex-start; margin-top: 6px; }
   .demo-strip .strip-act { margin-left: 17px; }
 }
 
 /* ---------- Home: the two cards that matter most get the wide column ---------- */
 .home-grid {
   display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-  gap: 18px; margin-bottom: 18px; align-items: stretch;
+  gap: 16px; margin-bottom: 16px; align-items: stretch;
 }
 .home-grid > .card { margin-bottom: 0; }
 /* Below this the narrow column can't hold the month's three figures side by
@@ -432,8 +433,8 @@ button.link-name:hover { text-decoration-color: var(--baseline); color: var(--br
 /* ---------- phone tab bar: a bar above the active tab ---------- */
 .tabbar button { position: relative; }
 .tabbar button.active::before {
-  content: ''; position: absolute; top: 0; left: 50%; width: 22px; height: 2.5px;
-  border-radius: 0 0 3px 3px; transform: translateX(-50%);
-  background: linear-gradient(90deg, var(--gold), var(--brand));
-  animation: fs-pop 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  content: ''; position: absolute; top: 0; left: 50%; width: 22px; height: 2px;
+  border-radius: 0 0 2px 2px; transform: translateX(-50%);
+  background: var(--brand);
+  animation: fs-pop 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
 }

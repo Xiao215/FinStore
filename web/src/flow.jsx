@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api, fmtMoney, fmtCompact } from './api.js';
-import { usePalette, useRamp } from './charts.jsx';
+import { usePalette } from './charts.jsx';
 import { fmtMonthLong, Loading, Empty, ErrorState, Info } from './ui.jsx';
 import './flow.css';
 import './spending.css';
@@ -30,11 +30,11 @@ const PAD_BOTTOM = 18;
 const MIN_H = 2.5;
 const LABEL_MIN_H = 11;
 
-const toneColors = (pal, ramp) => ({
-  income: pal.s3,        // gold, the income colour everywhere else in the app
-  committed: pal.s2,     // indigo, which already means spending on every chart
-  everyday: ramp[0],     // terracotta, far enough from indigo to read at 35%
-  kept: pal.s1,          // green, which already means value kept
+const toneColors = (pal) => ({
+  income: pal.s3,        // teal, money coming in
+  committed: pal.s2,     // violet, committed recurring spending
+  everyday: pal.s1,      // cobalt, discretionary everyday spending
+  kept: pal.good,        // emerald, money kept/saved
   shortfall: pal.bad,
 });
 
@@ -181,7 +181,6 @@ export default function MoneyFlow({ currency, month, refreshKey, onNavigate }) {
   const [wrap, setWrap] = useState(null);
   const width = useWidth(wrap);
   const pal = usePalette();
-  const ramp = useRamp();
   const uid = React.useId().replace(/[^a-zA-Z0-9]/g, '');
 
   useEffect(() => {
@@ -204,7 +203,7 @@ export default function MoneyFlow({ currency, month, refreshKey, onNavigate }) {
     return <Empty>Nothing to draw for {fmtMonthLong(data.month)}: {data.reason}.</Empty>;
   }
 
-  const colors = toneColors(pal, ramp);
+  const colors = toneColors(pal);
   const { notes } = data;
   const L = width > 0 ? layout(data, width) : null;
   const narrow = width > 0 && width < 520;

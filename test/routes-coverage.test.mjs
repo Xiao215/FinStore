@@ -17,6 +17,7 @@ const { default: performanceRoutes } = await import('../server/routes/performanc
 const { default: notificationRoutes } = await import('../server/routes/notifications.js');
 const { default: insightRoutes } = await import('../server/routes/insights.js');
 const { default: planRoutes } = await import('../server/routes/plan.js');
+const { default: overviewRoutes } = await import('../server/routes/overview.js');
 
 seedDemo();
 
@@ -28,6 +29,7 @@ const srv = await startTestServer([
   notificationRoutes,
   insightRoutes,
   planRoutes,
+  overviewRoutes,
 ]);
 test.after(() => srv.close());
 
@@ -199,4 +201,29 @@ test('plan routes validate budgets, forecast buffer, goals, and debt terms stric
 
   // Goals reject non-numeric target or non-object body
   assert.equal((await srv.post('/api/goals', { name: 'Bad', kind: 'cash', target: true, currency: 'USD' })).status, 400);
+});
+
+test('overview prefs routes persist and validate language and theme settings', async () => {
+  const before = await srv.get('/api/status');
+  assert.equal(before.status, 200);
+  assert.equal(before.body.language, 'en');
+  assert.equal(before.body.theme, 'system');
+
+  const updated = await srv.put('/api/prefs', { language: 'zh', theme: 'dark' });
+  assert.equal(updated.status, 200);
+  assert.equal(updated.body.language, 'zh');
+  assert.equal(updated.body.theme, 'dark');
+
+  const after = await srv.get('/api/status');
+  assert.equal(after.body.language, 'zh');
+  assert.equal(after.body.theme, 'dark');
+
+  assert.equal((await srv.put('/api/prefs', { language: 'fr' })).status, 400);
+  assert.equal((await srv.put('/api/prefs', { theme: 'neon' })).status, 400);
+
+  // Restore defaults
+  const reset = await srv.put('/api/prefs', { language: 'en', theme: 'system' });
+  assert.equal(reset.status, 200);
+  assert.equal(reset.body.language, 'en');
+  assert.equal(reset.body.theme, 'system');
 });

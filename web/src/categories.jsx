@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { api, setCategories, catLabel } from './api.js';
 import Select from './select.jsx';
 import { useToast } from './toast.jsx';
+import { useI18n } from './i18n.jsx';
 
 // Categories, from the one endpoint that has them all (GET /api/categories):
 // the built-in set, the bank's detailed sub-categories in use, and the
@@ -99,6 +100,7 @@ function CategoryRow({ c, parentLabel, onChanged }) {
 }
 
 export function CategoriesCard({ onDataChanged }) {
+  const { t } = useI18n();
   const list = useCategories();
   const [label, setLabel] = useState('');
   const [parent, setParent] = useState('');
@@ -119,7 +121,7 @@ export function CategoriesCard({ onDataChanged }) {
   };
   return (
     <div className="card">
-      <h3>Categories</h3>
+      <h3>{t('categories.title')}</h3>
       <p className="hint" style={{ marginBottom: 10 }}>
         The bank's categories are built in. Add your own, or a sub-category under one (Food &amp; drink › Coffee):
         a sub-category still counts toward its parent in totals and budgets.
@@ -127,11 +129,11 @@ export function CategoriesCard({ onDataChanged }) {
       {mine.length === 0 && <div className="hint" style={{ marginBottom: 8 }}>None of your own yet.</div>}
       {mine.map(({ c, parentLabel }) => <CategoryRow key={c.key} c={c} parentLabel={parentLabel} onChanged={onDataChanged} />)}
       <div className="row" style={{ gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
-        <input type="text" value={label} maxLength={40} placeholder="New category" aria-label="New category name"
+        <input type="text" value={label} maxLength={40} placeholder={t('categories.newPlaceholder')} aria-label="New category name"
           onChange={(e) => setLabel(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && label.trim()) add(); }} />
         <Select value={parent} onChange={setParent} minWidth={180}
           options={[{ value: '', label: 'On its own' }, ...parents.map((c) => ({ value: c.key, label: `Under ${c.label}` }))]} />
-        <button className="btn primary" disabled={!label.trim()} onClick={add}>Add</button>
+        <button className="btn primary" disabled={!label.trim()} onClick={add}>{t('shell.add')}</button>
       </div>
       {err && <p className="hint bad" style={{ marginTop: 6 }}>{err}</p>}
     </div>

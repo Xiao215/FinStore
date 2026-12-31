@@ -12,25 +12,37 @@ import { fmtMoney, fmtCompact, addDays } from './api.js';
 // s1 green = value/assets/USD, s2 indigo = debts/spending/CAD, s3 gold = income;
 // every pair that shares a chart is validated (worst CVD ΔE 8.5, normal 17.1).
 const LIGHT = {
-  s1: '#238557', s2: '#635ea8', s3: '#af8809',
-  grid: '#e9e4d7', baseline: '#cdc6b4', muted: '#8b8578',
-  ink2: '#57534a', surface: '#fffdf7', dim: '#cdc6b4',
-  good: '#006300', bad: '#d03b3b',
+  s1: '#2563eb', s2: '#7c3aed', s3: '#0d9488',
+  grid: '#e8ecf2', baseline: '#cbd5e1', muted: '#64748b',
+  ink2: '#475569', surface: '#ffffff', dim: '#94a3b8',
+  good: '#059669', bad: '#dc2626',
 };
 const DARK = {
-  s1: '#157c4f', s2: '#6b66b2', s3: '#b48e23',
-  grid: '#262c27', baseline: '#39413a', muted: '#8b8578',
-  ink2: '#c6c0b0', surface: '#171c18', dim: '#57534a',
-  good: '#0ca30c', bad: '#e66767',
+  s1: '#3b82f6', s2: '#a78bfa', s3: '#2dd4bf',
+  grid: '#1e2430', baseline: '#2e3748', muted: '#707c8e',
+  ink2: '#a0aab8', surface: '#11141b', dim: '#475569',
+  good: '#34d399', bad: '#f87171',
+};
+
+const isDarkNow = () => {
+  const forced = typeof document !== 'undefined' ? document.documentElement.dataset.theme : null;
+  if (forced === 'dark') return true;
+  if (forced === 'light') return false;
+  return window.matchMedia('(prefers-color-scheme: dark)').matches;
 };
 
 export function usePalette() {
-  const [dark, setDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
+  const [dark, setDark] = useState(isDarkNow);
   useEffect(() => {
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const fn = (e) => setDark(e.matches);
-    mq.addEventListener('change', fn);
-    return () => mq.removeEventListener('change', fn);
+    const sync = () => setDark(isDarkNow());
+    mq.addEventListener('change', sync);
+    const mo = new MutationObserver(sync);
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    return () => {
+      mq.removeEventListener('change', sync);
+      mo.disconnect();
+    };
   }, []);
   return dark ? DARK : LIGHT;
 }
@@ -239,8 +251,8 @@ export function CumulativeSpendChart({ data, currency, height = 210 }) {
 // Distinct hues derived from the warm-ledger theme: terracotta, ink indigo,
 // banker's green, ochre gold, mulberry — spread far enough apart to stay legible
 // in both light and dark modes.
-const RAMP_LIGHT = ['#c7683a', '#635ea8', '#238557', '#af8809', '#a4517b'];
-const RAMP_DARK = ['#cf7347', '#6b66b2', '#157c4f', '#b48e23', '#ac5983'];
+const RAMP_LIGHT = ['#2563eb', '#7c3aed', '#0d9488', '#475569', '#db2777'];
+const RAMP_DARK = ['#3b82f6', '#a78bfa', '#2dd4bf', '#94a3b8', '#f472b6'];
 
 // Identity colours for part-to-whole marks drawn outside this file (the month's
 // category split, for one).

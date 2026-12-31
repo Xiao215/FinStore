@@ -18,7 +18,7 @@
   position: fixed; inset: 0; z-index: 1000;
   display: flex; align-items: flex-start; justify-content: center;
   padding: 10vh 16px 16px;
-  background: color-mix(in srgb, var(--ink) 28%, transparent);
+  background: rgba(10, 12, 16, 0.48);
 }
 .ai-modal {
   width: min(680px, 100%); max-height: 80vh; overflow-y: auto;
@@ -60,8 +60,8 @@
 /* ---------- the assistant panel ---------- */
 .ai-scrim {
   position: fixed; inset: 0; z-index: 57;
-  background: color-mix(in srgb, var(--ink) 16%, transparent);
-  opacity: 0; pointer-events: none; transition: opacity 0.25s ease;
+  background: rgba(10, 12, 16, 0.42);
+  opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
 }
 .ai-scrim.open { opacity: 1; pointer-events: auto; }
 .ai-panel {
@@ -157,7 +157,7 @@
 .ai-box textarea:focus { box-shadow: none; border: 0; }
 .ai-send {
   width: 32px; height: 32px; flex: none; display: grid; place-items: center;
-  border-radius: 9px; border: 1px solid var(--brand); background: var(--brand); color: var(--surface); cursor: pointer;
+  border-radius: 8px; border: 0; background: var(--primary-bg); color: var(--primary-ink); cursor: pointer;
 }
 .ai-send:disabled { opacity: 0.35; cursor: default; }
 .ai-send.stop { background: var(--ink); border-color: var(--ink); }

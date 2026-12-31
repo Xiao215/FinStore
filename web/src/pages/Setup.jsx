@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { Field } from '../ui.jsx';
 import { IconCopy, IconCheck, IconEye, IconEyeOff } from '../icons.jsx';
+import { useI18n } from '../i18n.jsx';
 
 // The address FinStore is configured to be reached at (FINSTORE_PUBLIC_URL,
 // from /api/status), which is what Plaid sends OAuth banks back to. The
@@ -9,6 +10,7 @@ import { IconCopy, IconCheck, IconEye, IconEyeOff } from '../icons.jsx';
 const addressOf = (publicUrl) => (publicUrl || window.location.origin).replace(/\/+$/, '');
 
 function CopyValue({ value }) {
+  const { t } = useI18n();
   const [copied, setCopied] = useState(false);
   const timer = useRef(null);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -38,7 +40,7 @@ function CopyValue({ value }) {
       <code>{value}</code>
       <button type="button" className="copy-btn" onClick={copy}>
         {copied ? <IconCheck size={12} aria-hidden="true" /> : <IconCopy size={12} aria-hidden="true" />}
-        {copied ? 'Copied' : 'Copy'}
+        {copied ? t('setup.copied') : t('setup.copy')}
       </button>
     </div>
   );
@@ -47,38 +49,37 @@ function CopyValue({ value }) {
 // Concise, production-only Plaid setup guide shared between the first-run
 // wizard and the login screen's "where do I find my keys?" toggle.
 export function GuideCards({ publicUrl }) {
+  const { t } = useI18n();
   const redirectUri = `${addressOf(publicUrl)}/`;
   return (
     <div className="card">
-      <h3>How to get your Plaid keys</h3>
+      <h3>{t('setup.guideTitle')}</h3>
       <ol className="setup-steps">
         <li className="setup-step">
           <span className="setup-num">1</span>
           <div className="setup-body">
-            <div className="setup-title">Create a free Plaid account</div>
-            Sign up at{' '}
+            <div className="setup-title">{t('setup.step1.title')}</div>
+            {t('setup.step1.body')}{' '}
             <a href="https://dashboard.plaid.com/signup" target="_blank" rel="noreferrer">
               dashboard.plaid.com/signup
-            </a>.
+            </a>
           </div>
         </li>
 
         <li className="setup-step">
           <span className="setup-num">2</span>
           <div className="setup-body">
-            <div className="setup-title">Apply for the free Trial plan</div>
-            Enable <b>Transactions</b>, <b>Investments</b>, and <b>Liabilities</b> (plus <b>Canada</b> under Countries if needed).
-            <div className="setup-warn">
-              Apply for the <b>Trial plan</b>, not general &ldquo;Production access&rdquo; — a pending Production application locks you out of the free Trial.
-            </div>
+            <div className="setup-title">{t('setup.step2.title')}</div>
+            {t('setup.step2.body')}
+            <div className="setup-warn">{t('setup.step2.warn')}</div>
           </div>
         </li>
 
         <li className="setup-step">
           <span className="setup-num">3</span>
           <div className="setup-body">
-            <div className="setup-title">Add your redirect URI</div>
-            In <b>Developers → API → Allowed redirect URIs</b>, add this exact address (trailing slash required):
+            <div className="setup-title">{t('setup.step3.title')}</div>
+            {t('setup.step3.body')}
             <div><CopyValue value={redirectUri} /></div>
           </div>
         </li>
@@ -86,8 +87,8 @@ export function GuideCards({ publicUrl }) {
         <li className="setup-step">
           <span className="setup-num">4</span>
           <div className="setup-body">
-            <div className="setup-title">Copy your keys</div>
-            In <b>Developers → Keys</b>, copy your <b>client_id</b> and <b>Production secret</b> and paste them below.
+            <div className="setup-title">{t('setup.step4.title')}</div>
+            {t('setup.step4.body')}
           </div>
         </li>
       </ol>
@@ -98,6 +99,7 @@ export function GuideCards({ publicUrl }) {
 // Production client_id + secret entry, verified against Plaid via POST /api/setup.
 // `extra` renders beside the submit button (the wizard puts its demo escape there).
 export function KeyEntry({ onConfigured, extra }) {
+  const { t } = useI18n();
   const [clientId, setClientId] = useState('');
   const [secret, setSecret] = useState('');
   const [showSecret, setShowSecret] = useState(false);
@@ -125,23 +127,23 @@ export function KeyEntry({ onConfigured, extra }) {
   return (
     <form onSubmit={submit}>
       <div className="key-grid">
-        <Field label="Client ID">
+        <Field label={t('setup.clientId')}>
           <input
             type="text"
             autoComplete="off"
             spellCheck="false"
-            placeholder="Paste client_id"
+            placeholder={t('setup.clientIdPlaceholder')}
             value={clientId}
             onChange={(e) => setClientId(e.target.value)}
           />
         </Field>
-        <Field label="Production secret">
+        <Field label={t('setup.secret')}>
           <div className="secret-wrap">
             <input
               type={showSecret ? 'text' : 'password'}
               autoComplete="off"
               spellCheck="false"
-              placeholder="Paste Production secret"
+              placeholder={t('setup.secretPlaceholder')}
               value={secret}
               onChange={(e) => setSecret(e.target.value)}
             />
@@ -149,8 +151,8 @@ export function KeyEntry({ onConfigured, extra }) {
               type="button"
               className="secret-eye"
               onClick={() => setShowSecret((v) => !v)}
-              aria-label={showSecret ? 'Hide secret' : 'Show secret'}
-              title={showSecret ? 'Hide secret' : 'Show secret'}
+              aria-label={showSecret ? t('setup.hideSecret') : t('setup.showSecret')}
+              title={showSecret ? t('setup.hideSecret') : t('setup.showSecret')}
             >
               {showSecret ? <IconEyeOff size={15} /> : <IconEye size={15} />}
             </button>
@@ -159,7 +161,7 @@ export function KeyEntry({ onConfigured, extra }) {
       </div>
       <div className="row" style={{ flexWrap: 'wrap', gap: 10 }}>
         <button type="submit" className="btn primary" disabled={busy || !clientId.trim() || !secret.trim()}>
-          {busy ? 'Checking with Plaid…' : 'Save & verify'}
+          {busy ? t('setup.checking') : t('setup.saveVerify')}
         </button>
         {extra}
         {msg && <span className="hint" style={{ color: 'var(--bad-text)' }}>{msg}</span>}
@@ -169,24 +171,21 @@ export function KeyEntry({ onConfigured, extra }) {
 }
 
 export default function Setup({ onConfigured, onExplore, publicUrl }) {
+  const { t } = useI18n();
   return (
     <>
-      <div className="page-title">Connect Plaid</div>
-      <div className="page-sub">
-        Link your banks through your own free Plaid account. Keys and data stay on your server at <b>{addressOf(publicUrl)}</b>.
-      </div>
+      <div className="page-title">{t('setup.title')}</div>
+      <div className="page-sub">{t('setup.sub', { url: addressOf(publicUrl) })}</div>
 
       <GuideCards publicUrl={publicUrl} />
 
       <div className="card">
-        <h3>Paste your keys</h3>
+        <h3>{t('setup.pasteTitle')}</h3>
         <KeyEntry
           onConfigured={onConfigured}
-          extra={<button type="button" className="btn" onClick={onExplore}>Explore with demo data first</button>}
+          extra={<button type="button" className="btn" onClick={onExplore}>{t('setup.exploreDemo')}</button>}
         />
-        <p className="hint" style={{ marginTop: 10 }}>
-          Verified against Plaid and stored only on this server. Bank logins happen on your bank&rsquo;s own pages — FinStore never sees a password.
-        </p>
+        <p className="hint" style={{ marginTop: 10 }}>{t('setup.privacyNote')}</p>
       </div>
     </>
   );

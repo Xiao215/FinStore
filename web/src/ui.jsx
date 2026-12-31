@@ -1,5 +1,7 @@
 import React, { useSyncExternalStore } from 'react';
 import { fmtMoney, fmtCompact, fmtMonth, currencySymbol } from './api.js';
+import { getLang, dateLocale } from './locale.js';
+import { useI18n } from './i18n.jsx';
 import Select from './select.jsx';
 
 // Small shared pieces for the planning and insight pages. Anything that appears
@@ -205,9 +207,10 @@ export function MoneyInput({ value, onCommit, placeholder = '0', width = 96, cur
 // so the layout doesn't jump when the figures land. The words stay for screen
 // readers.
 export function Loading({ what }) {
+  const { t } = useI18n();
   return (
     <div className="skeleton" role="status" aria-busy="true">
-      <span className="sr-only">{what ? `Loading ${what}…` : 'Loading…'}</span>
+      <span className="sr-only">{what ? t('shell.loading', { what }) : t('shell.loadingDefault')}</span>
       <i style={{ width: '42%' }} /><i style={{ width: '88%' }} /><i style={{ width: '64%' }} />
     </div>
   );
@@ -225,10 +228,13 @@ export function Empty({ children, action = null }) {
 
 // A part that failed. `onRetry` reloads just that part; without it, the page.
 export function ErrorState({ what = 'This', error = null, onRetry = null }) {
+  const { t, isZh } = useI18n();
   return (
     <div className="empty" role="alert">
-      {what} couldn't load{error?.message ? `: ${error.message}` : '.'}{' '}
-      <button className="link-btn" onClick={onRetry || (() => window.location.reload())}>Try again</button>
+      {isZh
+        ? `${what}加载失败${error?.message ? `：${error.message}` : '。'}`
+        : `${what} couldn't load${error?.message ? `: ${error.message}` : '.'}`}{' '}
+      <button className="link-btn" onClick={onRetry || (() => window.location.reload())}>{t('shell.tryAgain')}</button>
     </div>
   );
 }
@@ -379,9 +385,9 @@ export function Mine({ text, mine }) {
 export const money = fmtMoney;
 export const compact = fmtCompact;
 
-export const fmtDate = (d) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '');
-export const fmtDateShort = (d) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '');
-export const fmtMonthLong = (ym) => new Date(`${ym}-15T12:00:00`).toLocaleString('en-US', { month: 'long', year: 'numeric' });
+export const fmtDate = (d) => (d ? new Date(d + 'T12:00:00').toLocaleDateString(dateLocale(), { month: 'short', day: 'numeric', year: 'numeric' }) : '');
+export const fmtDateShort = (d) => (d ? new Date(d + 'T12:00:00').toLocaleDateString(dateLocale(), { month: 'short', day: 'numeric' }) : '');
+export const fmtMonthLong = (ym) => new Date(`${ym}-15T12:00:00`).toLocaleString(dateLocale(), { month: 'long', year: 'numeric' });
 
 // SQLite's datetime('now') is UTC written without a zone, and new Date() reads
 // that as local time — every "last sync" was off by the UTC offset. Read it as
@@ -391,12 +397,13 @@ export const parseUtc = (s) => (s ? new Date(/Z|[+-]\d\d:?\d\d$/.test(s) ? s : `
 // "3h ago" for recent things, a date for old ones. A sync timestamp is read for
 // freshness, and a relative time answers that at a glance.
 export function fmtAgo(s, now = Date.now()) {
+  const zh = getLang() === 'zh';
   const d = parseUtc(s);
-  if (!d || Number.isNaN(d.getTime())) return 'never';
+  if (!d || Number.isNaN(d.getTime())) return zh ? '从未' : 'never';
   const mins = Math.round((now - d.getTime()) / 60000);
-  if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins}m ago`;
-  if (mins < 60 * 24) return `${Math.round(mins / 60)}h ago`;
-  if (mins < 60 * 24 * 7) return `${Math.round(mins / 1440)}d ago`;
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  if (mins < 1) return zh ? '刚刚' : 'just now';
+  if (mins < 60) return zh ? `${mins}分钟前` : `${mins}m ago`;
+  if (mins < 60 * 24) return zh ? `${Math.round(mins / 60)}小时前` : `${Math.round(mins / 60)}h ago`;
+  if (mins < 60 * 24 * 7) return zh ? `${Math.round(mins / 1440)}天前` : `${Math.round(mins / 1440)}d ago`;
+  return d.toLocaleDateString(dateLocale(), { month: 'short', day: 'numeric' });
 }

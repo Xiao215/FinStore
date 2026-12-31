@@ -5,6 +5,7 @@ import { InstLogo } from './icons.jsx';
 import ManualAccounts from './manual.jsx';
 import { fmtAgo, Empty, Info } from './ui.jsx';
 import { useToast } from './toast.jsx';
+import { useI18n } from './i18n.jsx';
 
 const LINK_KEY = 'finstore_link';
 
@@ -44,6 +45,7 @@ function statusLine(it) {
 }
 
 export default function Sources({ status, onDataChanged, importer, refreshKey, reconnect }) {
+  const { t } = useI18n();
   const toast = useToast();
   const [items, setItems] = useState([]);
   // Institutions waiting behind an Undo toast: hidden from the list until the
@@ -179,8 +181,8 @@ export default function Sources({ status, onDataChanged, importer, refreshKey, r
       )}
 
       <div className="row" style={{ marginBottom: 14 }}>
-        <button className="btn primary" onClick={() => start()} disabled={busy || status?.demo}>+ Connect institution</button>
-        <button className="btn" onClick={sync} disabled={busy}>{busy ? 'Working…' : 'Sync now'}</button>
+        <button className="btn primary" onClick={() => start()} disabled={busy || status?.demo}>{t('sources.connect')}</button>
+        <button className="btn" onClick={sync} disabled={busy}>{busy ? t('sources.working') : t('sources.syncNow')}</button>
         {msg && <span className="hint" role="status">{msg}</span>}
       </div>
 
@@ -195,7 +197,7 @@ export default function Sources({ status, onDataChanged, importer, refreshKey, r
 
       <div className="card">
         <h3>
-          Linked institutions
+          {t('sources.linkedTitle')}
           <Info>Disconnect stops syncing and keeps the history. Remove deletes the institution and everything it brought in.</Info>
         </h3>
         {items.filter((it) => !leaving.has(it.id)).map((it) => {
