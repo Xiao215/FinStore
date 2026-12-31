@@ -1,7 +1,8 @@
+import fs from 'node:fs';
 import db from './db.js';
 import { round2 } from './analytics.js';
 import { badRequest, notFound } from './errors.js';
-import { hasKey } from './validate.js';
+import { hasKey, isPlainObject } from './validate.js';
 
 // The securities master: one row per security saying what it IS — an asset
 // class, a region, what it charges, which published market it holds, and
@@ -38,110 +39,93 @@ export const ASSET_CLASSES = {
 export const REGIONS = { us: 'US', ca: 'Canada', intl: 'Outside North America', global: 'Global' };
 export const SOURCES = ['seeded', 'plaid', 'user'];
 
-// Exposure groups for the look-through view. `shares` completes "<these funds>
-// …" and always starts with a bare plural verb, so the one-fund case can
-// conjugate it (portfolio.js `phrase`).
-export const LOOK_THROUGH = {
-  us_total_market: { label: 'the whole US stock market', shares: 'hold the entire US stock market' },
-  sp500: { label: 'the S&P 500', shares: 'track the S&P 500' },
-  nasdaq100: { label: 'the Nasdaq-100', shares: 'track the Nasdaq-100' },
-  exus_equity: { label: 'stocks outside the US', shares: 'hold the same stock markets outside the US' },
-  us_agg_bonds: { label: 'the US investment-grade bond market', shares: 'track the US investment-grade bond market' },
-  ca_equity: { label: 'the Canadian stock market', shares: 'track the broad Canadian stock market' },
-  ca_agg_bonds: { label: 'the Canadian investment-grade bond market', shares: 'track the Canadian investment-grade bond market' },
-  ca_asset_allocation: {
-    label: 'global stocks and bonds',
-    shares: 'hold the same global stock and bond markets in one wrapper, differing mainly in how much of each',
-  },
-};
-
 // The classes target allocation works in (performance.js). A fund's `weights`
 // are written in these, so a fund that holds several regions says how much of
 // each.
 export const ALLOCATION_CLASSES = ['us_equity', 'ca_equity', 'intl_equity', 'bonds', 'blended', 'cash', 'other'];
 
-// ---------- seeds ----------
+// ---------- seeds (loaded from server/data/securities.json) ----------
 
-// Every fund here holds one named market by its published mandate, so the
-// claim survives without constituent data. Expense ratios are typical
-// published figures in percent a year — net expense ratio for US funds,
-// management expense ratio (sales tax included) for Canadian ones; the fund's
-// own factsheet is the authority. The Canadian all-in-one funds carry their
-// published strategic targets by region, rounded: they rebalance back to them.
-// A fund that sets its own `weights` also says what it `covers`, because its
-// family's label ("global stocks and bonds") is not the fund (VEQT holds no
-// bonds).
-const usFund = (look_through, expense_ratio) => ({ asset_class: 'equity_fund', region: 'us', look_through, expense_ratio });
-const caFund = (expense_ratio) => ({ asset_class: 'equity_fund', region: 'ca', look_through: 'ca_equity', expense_ratio });
-const intlFund = (expense_ratio) => ({ asset_class: 'equity_fund', region: 'intl', look_through: 'exus_equity', expense_ratio });
-const bondFund = (expense_ratio, region = 'us', look_through = 'us_agg_bonds') => ({ asset_class: 'bond', region, look_through, expense_ratio });
-const caCashFund = (expense_ratio) => ({ asset_class: 'cash', region: 'ca', look_through: null, expense_ratio });
-const allInOne = (expense_ratio, weights, covers) => ({
-  asset_class: weights.bonds ? 'blended' : 'equity_fund',
-  region: 'global',
-  look_through: 'ca_asset_allocation',
-  expense_ratio,
-  weights,
-  covers,
-});
+const SEEDS_FILE = new URL('./data/securities.json', import.meta.url);
 
-export const SEEDS = {
-  VTI: usFund('us_total_market', 0.03),
-  ITOT: usFund('us_total_market', 0.03),
-  SCHB: usFund('us_total_market', 0.03),
-  VTSAX: usFund('us_total_market', 0.04),
-  FSKAX: usFund('us_total_market', 0.015),
-  VOO: usFund('sp500', 0.03),
-  IVV: usFund('sp500', 0.03),
-  SPY: usFund('sp500', 0.09),
-  FXAIX: usFund('sp500', 0.015),
-  SWPPX: usFund('sp500', 0.02),
-  VFIAX: usFund('sp500', 0.04),
-  QQQ: usFund('nasdaq100', 0.20),
-  QQQM: usFund('nasdaq100', 0.15),
-  VXUS: intlFund(0.05),
-  IXUS: intlFund(0.07),
-  VTIAX: intlFund(0.09),
-  VEU: intlFund(0.07),
-  BND: bondFund(0.03),
-  AGG: bondFund(0.03),
-  VBTLX: bondFund(0.05),
-  VEQT: allInOne(0.24, { us_equity: 0.45, ca_equity: 0.30, intl_equity: 0.25 }, 'global stocks'),
-  XEQT: allInOne(0.20, { us_equity: 0.45, ca_equity: 0.25, intl_equity: 0.30 }, 'global stocks'),
-  ZEQT: allInOne(0.20, { us_equity: 0.45, ca_equity: 0.25, intl_equity: 0.30 }, 'global stocks'),
-  VGRO: allInOne(0.24, { us_equity: 0.36, ca_equity: 0.24, intl_equity: 0.20, bonds: 0.20 }, 'global stocks and bonds'),
-  XGRO: allInOne(0.20, { us_equity: 0.36, ca_equity: 0.20, intl_equity: 0.24, bonds: 0.20 }, 'global stocks and bonds'),
-  ZGRO: allInOne(0.20, { us_equity: 0.36, ca_equity: 0.20, intl_equity: 0.24, bonds: 0.20 }, 'global stocks and bonds'),
-  VBAL: allInOne(0.24, { us_equity: 0.27, ca_equity: 0.18, intl_equity: 0.15, bonds: 0.40 }, 'global stocks and bonds'),
-  XBAL: allInOne(0.20, { us_equity: 0.27, ca_equity: 0.15, intl_equity: 0.18, bonds: 0.40 }, 'global stocks and bonds'),
-  ZBAL: allInOne(0.20, { us_equity: 0.27, ca_equity: 0.15, intl_equity: 0.18, bonds: 0.40 }, 'global stocks and bonds'),
-  VFV: usFund('sp500', 0.09),
-  ZSP: usFund('sp500', 0.09),
-  XUS: usFund('sp500', 0.09),
-  VUN: usFund('us_total_market', 0.17),
-  XUU: usFund('us_total_market', 0.07),
-  XIC: caFund(0.06),
-  VCN: caFund(0.06),
-  ZCN: caFund(0.06),
-  XIU: caFund(0.18),
-  ZAG: bondFund(0.09, 'ca', 'ca_agg_bonds'),
-  VAB: bondFund(0.09, 'ca', 'ca_agg_bonds'),
-  XBB: bondFund(0.10, 'ca', 'ca_agg_bonds'),
-  XEF: intlFund(0.22),
-  VIU: intlFund(0.23),
-  XEC: intlFund(0.27),
-  VEE: intlFund(0.25),
-  CBIL: caCashFund(0.11),
-  ZMMK: caCashFund(0.13),
-};
+// Validate seed data strictly on load so a typo in securities.json fails fast
+// with the file and key name rather than quietly misclassifying holdings.
+export function validateSeedsFile(raw, filename = 'server/data/securities.json') {
+  if (!isPlainObject(raw)) throw new Error(`${filename}: root must be an object`);
+  if (!isPlainObject(raw.lookThrough)) throw new Error(`${filename}: lookThrough must be an object`);
+  if (!isPlainObject(raw.funds)) throw new Error(`${filename}: funds must be an object`);
 
-// Canadian HISA ETFs whose bare ticker collides with an unrelated US stock
-// (CASH = Pathward Financial, PSA = Public Storage): only seeded when listed in
-// Canada or priced in CAD.
-const CA_ONLY_SEEDS = {
-  CASH: caCashFund(0.11),
-  PSA: caCashFund(0.17),
-};
+  const lookThrough = {};
+  for (const [k, g] of Object.entries(raw.lookThrough)) {
+    if (!isPlainObject(g) || typeof g.label !== 'string' || !g.label.trim()
+      || typeof g.shares !== 'string' || !g.shares.trim()) {
+      throw new Error(`${filename}: lookThrough.${k} must have non-empty label and shares`);
+    }
+    lookThrough[k] = { label: g.label, shares: g.shares };
+  }
+
+  const funds = {};
+  for (const [sym, e] of Object.entries(raw.funds)) {
+    if (!/^[A-Z0-9-]+$/.test(sym)) throw new Error(`${filename}: funds.${sym} has an invalid ticker key`);
+    if (!isPlainObject(e)) throw new Error(`${filename}: funds.${sym} must be an object`);
+    if (!hasKey(ASSET_CLASSES, e.asset_class)) {
+      throw new Error(`${filename}: funds.${sym}.asset_class "${e.asset_class}" is invalid`);
+    }
+    if (e.region != null && !hasKey(REGIONS, e.region)) {
+      throw new Error(`${filename}: funds.${sym}.region "${e.region}" is invalid`);
+    }
+    if (e.look_through != null && !hasKey(lookThrough, e.look_through)) {
+      throw new Error(`${filename}: funds.${sym}.look_through "${e.look_through}" is unknown`);
+    }
+    if (e.expense_ratio != null && (typeof e.expense_ratio !== 'number' || !Number.isFinite(e.expense_ratio) || e.expense_ratio < 0 || e.expense_ratio > 5)) {
+      throw new Error(`${filename}: funds.${sym}.expense_ratio must be a number between 0 and 5`);
+    }
+    if (e.weights != null) {
+      if (!isPlainObject(e.weights)) throw new Error(`${filename}: funds.${sym}.weights must be an object`);
+      let sum = 0;
+      for (const [cls, w] of Object.entries(e.weights)) {
+        if (!ALLOCATION_CLASSES.includes(cls)) throw new Error(`${filename}: funds.${sym}.weights.${cls} is not an allocation class`);
+        if (typeof w !== 'number' || !Number.isFinite(w) || w <= 0 || w > 1) {
+          throw new Error(`${filename}: funds.${sym}.weights.${cls} must be between 0 and 1`);
+        }
+        sum += w;
+      }
+      if (Math.abs(sum - 1) > 0.005) throw new Error(`${filename}: funds.${sym}.weights sum to ${sum}, expected 1`);
+    }
+    if (e.currencies != null) {
+      if (!Array.isArray(e.currencies) || !e.currencies.length || !e.currencies.every((c) => typeof c === 'string' && /^[A-Z]{3}$/.test(c))) {
+        throw new Error(`${filename}: funds.${sym}.currencies must be a non-empty list of 3-letter currency codes`);
+      }
+    }
+    funds[sym] = {
+      asset_class: e.asset_class,
+      region: e.region ?? null,
+      look_through: e.look_through ?? null,
+      expense_ratio: e.expense_ratio ?? null,
+      ...(e.weights ? { weights: { ...e.weights } } : {}),
+      ...(e.covers ? { covers: e.covers } : {}),
+      ...(e.currencies ? { currencies: [...e.currencies] } : {}),
+    };
+  }
+  return { lookThrough, funds };
+}
+
+const LOADED = validateSeedsFile(JSON.parse(fs.readFileSync(SEEDS_FILE, 'utf8')));
+
+// Exposure groups for the look-through view. `shares` completes "<these funds>
+// …" and always starts with a bare plural verb, so the one-fund case can
+// conjugate it (portfolio.js `phrase`).
+export const LOOK_THROUGH = LOADED.lookThrough;
+export const SEEDS = LOADED.funds;
+
+function seedApplies(seed, sec) {
+  if (!seed.currencies) return true;
+  const cur = String(sec.currency || '').toUpperCase();
+  if (cur && seed.currencies.includes(cur)) return true;
+  // A bare Canadian listing suffix (.TO, .NE, .V) identifies CAD even if currency wasn't passed.
+  if (seed.currencies.includes('CAD') && CA_LISTING.test(String(sec.ticker || '').trim().toUpperCase())) return true;
+  return false;
+}
 
 // ---------- keys ----------
 
@@ -179,11 +163,9 @@ const EMPTY = { asset_class: null, region: null, expense_ratio: null, look_throu
  */
 export function defaultFor(sec) {
   const sym = symbolOf(sec.ticker);
-  if (sym && hasKey(SEEDS, sym)) return { ...EMPTY, ...SEEDS[sym], source: 'seeded' };
-  const isCanadianListing = CA_LISTING.test(String(sec.ticker || '').trim().toUpperCase())
-    || String(sec.currency || '').toUpperCase() === 'CAD';
-  if (sym && isCanadianListing && hasKey(CA_ONLY_SEEDS, sym)) {
-    return { ...EMPTY, ...CA_ONLY_SEEDS[sym], source: 'seeded' };
+  if (sym && hasKey(SEEDS, sym) && seedApplies(SEEDS[sym], sec)) {
+    const { currencies: _currencies, ...seed } = SEEDS[sym];
+    return { ...EMPTY, ...seed, source: 'seeded' };
   }
   const type = (sec.security_type ?? sec.type ?? '').toLowerCase();
   const out = { ...EMPTY, source: 'plaid' };
@@ -334,6 +316,10 @@ export function seedSecuritiesMaster() {
   let n = 0;
   db.transaction(() => {
     for (const [sym, seed] of Object.entries(SEEDS)) {
+      // Currency-scoped seeds (e.g. CAD-only CASH.TO / PSA.TO) are applied only
+      // when an actual matching security arrives below, so they never override
+      // an unrelated US stock of the same ticker.
+      if (seed.currencies) continue;
       n += up.run(toParams(sym, sym, null, { ...seed, source: 'seeded' })).changes;
     }
     for (const s of db.prepare(`SELECT id AS security_id, ticker, name, type, currency FROM securities`).all()) {

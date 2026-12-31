@@ -1,0 +1,143 @@
+{
+  "about": "Published fund metadata FinStore ships with — kept as data rather than code. Every fund here holds one named market (or fixed strategic allocation) by its published mandate; anything not listed stays unclassified until the user sets it in Wealth → Investments → Securities. Optional `currencies` restricts a bare ticker that collides across countries (e.g. CASH.TO vs US CASH).",
+  "lookThrough": {
+    "us_total_market": {
+      "label": "the whole US stock market",
+      "shares": "hold the entire US stock market"
+    },
+    "sp500": {
+      "label": "the S&P 500",
+      "shares": "track the S&P 500"
+    },
+    "nasdaq100": {
+      "label": "the Nasdaq-100",
+      "shares": "track the Nasdaq-100"
+    },
+    "exus_equity": {
+      "label": "stocks outside the US",
+      "shares": "hold the same stock markets outside the US"
+    },
+    "us_agg_bonds": {
+      "label": "the US investment-grade bond market",
+      "shares": "track the US investment-grade bond market"
+    },
+    "ca_equity": {
+      "label": "the Canadian stock market",
+      "shares": "track the broad Canadian stock market"
+    },
+    "ca_agg_bonds": {
+      "label": "the Canadian investment-grade bond market",
+      "shares": "track the Canadian investment-grade bond market"
+    },
+    "ca_asset_allocation": {
+      "label": "global stocks and bonds",
+      "shares": "hold the same global stock and bond markets in one wrapper, differing mainly in how much of each"
+    }
+  },
+  "funds": {
+    "VTI": { "asset_class": "equity_fund", "region": "us", "look_through": "us_total_market", "expense_ratio": 0.03 },
+    "ITOT": { "asset_class": "equity_fund", "region": "us", "look_through": "us_total_market", "expense_ratio": 0.03 },
+    "SCHB": { "asset_class": "equity_fund", "region": "us", "look_through": "us_total_market", "expense_ratio": 0.03 },
+    "VTSAX": { "asset_class": "equity_fund", "region": "us", "look_through": "us_total_market", "expense_ratio": 0.04 },
+    "FSKAX": { "asset_class": "equity_fund", "region": "us", "look_through": "us_total_market", "expense_ratio": 0.015 },
+    "VUN": { "asset_class": "equity_fund", "region": "us", "look_through": "us_total_market", "expense_ratio": 0.17 },
+    "XUU": { "asset_class": "equity_fund", "region": "us", "look_through": "us_total_market", "expense_ratio": 0.07 },
+
+    "VOO": { "asset_class": "equity_fund", "region": "us", "look_through": "sp500", "expense_ratio": 0.03 },
+    "IVV": { "asset_class": "equity_fund", "region": "us", "look_through": "sp500", "expense_ratio": 0.03 },
+    "SPY": { "asset_class": "equity_fund", "region": "us", "look_through": "sp500", "expense_ratio": 0.09 },
+    "FXAIX": { "asset_class": "equity_fund", "region": "us", "look_through": "sp500", "expense_ratio": 0.015 },
+    "SWPPX": { "asset_class": "equity_fund", "region": "us", "look_through": "sp500", "expense_ratio": 0.02 },
+    "VFIAX": { "asset_class": "equity_fund", "region": "us", "look_through": "sp500", "expense_ratio": 0.04 },
+    "VFV": { "asset_class": "equity_fund", "region": "us", "look_through": "sp500", "expense_ratio": 0.09 },
+    "ZSP": { "asset_class": "equity_fund", "region": "us", "look_through": "sp500", "expense_ratio": 0.09 },
+    "XUS": { "asset_class": "equity_fund", "region": "us", "look_through": "sp500", "expense_ratio": 0.09 },
+    "HXS": { "asset_class": "equity_fund", "region": "us", "look_through": "sp500", "expense_ratio": 0.10 },
+
+    "QQQ": { "asset_class": "equity_fund", "region": "us", "look_through": "nasdaq100", "expense_ratio": 0.20 },
+    "QQQM": { "asset_class": "equity_fund", "region": "us", "look_through": "nasdaq100", "expense_ratio": 0.15 },
+    "ZNQ": { "asset_class": "equity_fund", "region": "us", "look_through": "nasdaq100", "expense_ratio": 0.39 },
+    "HXQ": { "asset_class": "equity_fund", "region": "us", "look_through": "nasdaq100", "expense_ratio": 0.28 },
+    "XQQ": { "asset_class": "equity_fund", "region": "us", "look_through": "nasdaq100", "expense_ratio": 0.39 },
+
+    "VXUS": { "asset_class": "equity_fund", "region": "intl", "look_through": "exus_equity", "expense_ratio": 0.05 },
+    "IXUS": { "asset_class": "equity_fund", "region": "intl", "look_through": "exus_equity", "expense_ratio": 0.07 },
+    "VTIAX": { "asset_class": "equity_fund", "region": "intl", "look_through": "exus_equity", "expense_ratio": 0.09 },
+    "VEU": { "asset_class": "equity_fund", "region": "intl", "look_through": "exus_equity", "expense_ratio": 0.07 },
+    "XEF": { "asset_class": "equity_fund", "region": "intl", "look_through": "exus_equity", "expense_ratio": 0.22 },
+    "VIU": { "asset_class": "equity_fund", "region": "intl", "look_through": "exus_equity", "expense_ratio": 0.23 },
+    "XEC": { "asset_class": "equity_fund", "region": "intl", "look_through": "exus_equity", "expense_ratio": 0.27 },
+    "VEE": { "asset_class": "equity_fund", "region": "intl", "look_through": "exus_equity", "expense_ratio": 0.25 },
+
+    "XIC": { "asset_class": "equity_fund", "region": "ca", "look_through": "ca_equity", "expense_ratio": 0.06 },
+    "VCN": { "asset_class": "equity_fund", "region": "ca", "look_through": "ca_equity", "expense_ratio": 0.06 },
+    "ZCN": { "asset_class": "equity_fund", "region": "ca", "look_through": "ca_equity", "expense_ratio": 0.06 },
+    "XIU": { "asset_class": "equity_fund", "region": "ca", "look_through": "ca_equity", "expense_ratio": 0.18 },
+    "HXT": { "asset_class": "equity_fund", "region": "ca", "look_through": "ca_equity", "expense_ratio": 0.08 },
+    "VDY": { "asset_class": "equity_fund", "region": "ca", "look_through": null, "expense_ratio": 0.22 },
+    "XEI": { "asset_class": "equity_fund", "region": "ca", "look_through": null, "expense_ratio": 0.22 },
+
+    "BND": { "asset_class": "bond", "region": "us", "look_through": "us_agg_bonds", "expense_ratio": 0.03 },
+    "AGG": { "asset_class": "bond", "region": "us", "look_through": "us_agg_bonds", "expense_ratio": 0.03 },
+    "VBTLX": { "asset_class": "bond", "region": "us", "look_through": "us_agg_bonds", "expense_ratio": 0.05 },
+    "ZAG": { "asset_class": "bond", "region": "ca", "look_through": "ca_agg_bonds", "expense_ratio": 0.09 },
+    "VAB": { "asset_class": "bond", "region": "ca", "look_through": "ca_agg_bonds", "expense_ratio": 0.09 },
+    "XBB": { "asset_class": "bond", "region": "ca", "look_through": "ca_agg_bonds", "expense_ratio": 0.10 },
+
+    "SGOV": { "asset_class": "cash", "region": "us", "look_through": null, "expense_ratio": 0.09 },
+    "BIL": { "asset_class": "cash", "region": "us", "look_through": null, "expense_ratio": 0.14 },
+    "CBIL": { "asset_class": "cash", "region": "ca", "look_through": null, "expense_ratio": 0.11 },
+    "ZMMK": { "asset_class": "cash", "region": "ca", "look_through": null, "expense_ratio": 0.13 },
+    "CASH": { "asset_class": "cash", "region": "ca", "look_through": null, "expense_ratio": 0.11, "currencies": ["CAD"] },
+    "PSA": { "asset_class": "cash", "region": "ca", "look_through": null, "expense_ratio": 0.17, "currencies": ["CAD"] },
+
+    "VEQT": {
+      "asset_class": "equity_fund", "region": "global", "look_through": "ca_asset_allocation", "expense_ratio": 0.24,
+      "weights": { "us_equity": 0.45, "ca_equity": 0.30, "intl_equity": 0.25 }, "covers": "global stocks"
+    },
+    "XEQT": {
+      "asset_class": "equity_fund", "region": "global", "look_through": "ca_asset_allocation", "expense_ratio": 0.20,
+      "weights": { "us_equity": 0.45, "ca_equity": 0.25, "intl_equity": 0.30 }, "covers": "global stocks"
+    },
+    "ZEQT": {
+      "asset_class": "equity_fund", "region": "global", "look_through": "ca_asset_allocation", "expense_ratio": 0.20,
+      "weights": { "us_equity": 0.45, "ca_equity": 0.25, "intl_equity": 0.30 }, "covers": "global stocks"
+    },
+    "VGRO": {
+      "asset_class": "blended", "region": "global", "look_through": "ca_asset_allocation", "expense_ratio": 0.24,
+      "weights": { "us_equity": 0.36, "ca_equity": 0.24, "intl_equity": 0.20, "bonds": 0.20 }, "covers": "global stocks and bonds"
+    },
+    "XGRO": {
+      "asset_class": "blended", "region": "global", "look_through": "ca_asset_allocation", "expense_ratio": 0.20,
+      "weights": { "us_equity": 0.36, "ca_equity": 0.20, "intl_equity": 0.24, "bonds": 0.20 }, "covers": "global stocks and bonds"
+    },
+    "ZGRO": {
+      "asset_class": "blended", "region": "global", "look_through": "ca_asset_allocation", "expense_ratio": 0.20,
+      "weights": { "us_equity": 0.36, "ca_equity": 0.20, "intl_equity": 0.24, "bonds": 0.20 }, "covers": "global stocks and bonds"
+    },
+    "VBAL": {
+      "asset_class": "blended", "region": "global", "look_through": "ca_asset_allocation", "expense_ratio": 0.24,
+      "weights": { "us_equity": 0.27, "ca_equity": 0.18, "intl_equity": 0.15, "bonds": 0.40 }, "covers": "global stocks and bonds"
+    },
+    "XBAL": {
+      "asset_class": "blended", "region": "global", "look_through": "ca_asset_allocation", "expense_ratio": 0.20,
+      "weights": { "us_equity": 0.27, "ca_equity": 0.15, "intl_equity": 0.18, "bonds": 0.40 }, "covers": "global stocks and bonds"
+    },
+    "ZBAL": {
+      "asset_class": "blended", "region": "global", "look_through": "ca_asset_allocation", "expense_ratio": 0.20,
+      "weights": { "us_equity": 0.27, "ca_equity": 0.15, "intl_equity": 0.18, "bonds": 0.40 }, "covers": "global stocks and bonds"
+    },
+    "VCNS": {
+      "asset_class": "blended", "region": "global", "look_through": "ca_asset_allocation", "expense_ratio": 0.24,
+      "weights": { "us_equity": 0.18, "ca_equity": 0.12, "intl_equity": 0.10, "bonds": 0.60 }, "covers": "global stocks and bonds"
+    },
+    "XCNS": {
+      "asset_class": "blended", "region": "global", "look_through": "ca_asset_allocation", "expense_ratio": 0.20,
+      "weights": { "us_equity": 0.18, "ca_equity": 0.10, "intl_equity": 0.12, "bonds": 0.60 }, "covers": "global stocks and bonds"
+    },
+    "ZCNS": {
+      "asset_class": "blended", "region": "global", "look_through": "ca_asset_allocation", "expense_ratio": 0.20,
+      "weights": { "us_equity": 0.18, "ca_equity": 0.10, "intl_equity": 0.12, "bonds": 0.60 }, "covers": "global stocks and bonds"
+    }
+  }
+}

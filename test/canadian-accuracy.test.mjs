@@ -14,7 +14,7 @@ process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
 
 const db = (await import('../server/db.js')).default;
 const { yahooSymbolsFor, ensurePrices, loadPriceSeries, priceOn } = await import('../server/prices.js');
-const { defaultFor, listSecurities } = await import('../server/securities.js');
+const { defaultFor, listSecurities, validateSeedsFile, seedSecuritiesMaster } = await import('../server/securities.js');
 const { portfolioAnalysis } = await import('../server/portfolio.js');
 const { allocation } = await import('../server/performance.js');
 const { roleFor } = await import('../server/classify.js');
@@ -51,17 +51,33 @@ test('prices: bare CAD symbols map to Canadian exchanges and CUR:CAD anchors at 
   db.prepare('DELETE FROM items WHERE id = ?').run(it);
 });
 
-test('securities: Canadian ETFs are seeded without colliding with US equities', () => {
+test('securities: ETF metadata loads from securities.json, respects currency scoping, and rejects bad config', () => {
   assert.equal(defaultFor({ ticker: 'VFV.TO', currency: 'CAD', type: 'etf' }).look_through, 'sp500');
+  assert.equal(defaultFor({ ticker: 'HXS.TO', currency: 'CAD', type: 'etf' }).look_through, 'sp500');
   assert.equal(defaultFor({ ticker: 'XIC', currency: 'CAD', type: 'etf' }).region, 'ca');
+  assert.equal(defaultFor({ ticker: 'VDY.TO', currency: 'CAD', type: 'etf' }).region, 'ca');
   assert.equal(defaultFor({ ticker: 'ZAG.TO', currency: 'CAD', type: 'etf' }).asset_class, 'bond');
   assert.equal(defaultFor({ ticker: 'ZEQT', currency: 'CAD', type: 'etf' }).look_through, 'ca_asset_allocation');
+  assert.equal(defaultFor({ ticker: 'VCNS.TO', currency: 'CAD', type: 'etf' }).weights.bonds, 0.6);
+  assert.equal(defaultFor({ ticker: 'SGOV', currency: 'USD', type: 'etf' }).asset_class, 'cash');
   assert.equal(defaultFor({ ticker: 'CBIL.TO', currency: 'CAD', type: 'etf' }).asset_class, 'cash');
   assert.equal(defaultFor({ ticker: 'CASH.TO', currency: 'CAD', type: 'etf' }).asset_class, 'cash');
   assert.equal(defaultFor({ ticker: 'CASH', currency: 'CAD', type: 'etf' }).asset_class, 'cash');
   // US CASH (Pathward Financial) and PSA (Public Storage) stay single-company US stocks.
   assert.equal(defaultFor({ ticker: 'CASH', currency: 'USD', type: 'equity' }).asset_class, 'stock');
   assert.equal(defaultFor({ ticker: 'PSA', currency: 'USD', type: 'equity' }).asset_class, 'stock');
+
+  // Currency-scoped seeds are not pre-seeded unconditionally into securities_master.
+  seedSecuritiesMaster();
+  assert.equal(db.prepare(`SELECT 1 FROM securities_master WHERE key = 'CASH'`).get(), undefined);
+
+  // Strict load-time validation names the file and offending key.
+  const base = { lookThrough: { sp500: { label: 'S&P 500', shares: 'track the S&P 500' } }, funds: {} };
+  assert.throws(() => validateSeedsFile({ ...base, funds: { BAD: { asset_class: 'nope' } } }, 'test.json'), /test\.json.*funds\.BAD\.asset_class/);
+  assert.throws(() => validateSeedsFile({ ...base, funds: { BAD: { asset_class: 'equity_fund', look_through: 'missing' } } }, 'test.json'), /test\.json.*funds\.BAD\.look_through/);
+  assert.throws(() => validateSeedsFile({ ...base, funds: { BAD: { asset_class: 'equity_fund', expense_ratio: 10 } } }, 'test.json'), /test\.json.*funds\.BAD\.expense_ratio/);
+  assert.throws(() => validateSeedsFile({ ...base, funds: { BAD: { asset_class: 'blended', weights: { bonds: 0.5 } } } }, 'test.json'), /test\.json.*funds\.BAD\.weights/);
+  assert.throws(() => validateSeedsFile({ ...base, funds: { BAD: { asset_class: 'cash', currencies: ['us'] } } }, 'test.json'), /test\.json.*funds\.BAD\.currencies/);
 });
 
 test('closed investment accounts are excluded from portfolio, allocation, and listSecurities', () => {
