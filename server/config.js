@@ -43,12 +43,10 @@ export const socketPath = () => process.env.FINSTORE_SOCKET || null;
 // copy that tells someone where to point a browser all come from this one value.
 export function publicUrl() {
   const raw = process.env.FINSTORE_PUBLIC_URL || `https://localhost:${process.env.FINSTORE_WEB_PORT || 4701}`;
-  try {
-    const u = new URL(raw);
-    return u.origin; // no path, no trailing slash
-  } catch {
-    throw new Error(`FINSTORE_PUBLIC_URL is not a URL: ${raw}`);
-  }
+  let u;
+  try { u = new URL(raw); } catch { throw new Error(`FINSTORE_PUBLIC_URL is not a URL: ${raw}`); }
+  if (!/^https?:$/.test(u.protocol)) throw new Error(`FINSTORE_PUBLIC_URL must be http or https (got ${raw}).`);
+  return u.origin; // no path, no trailing slash
 }
 
 // Other addresses the app answers at too, such as the short http://pi:4700
@@ -70,6 +68,11 @@ export const appUrls = () => [publicUrl(), ...extraUrls()];
 // Settings that would make every request fail are a startup error, said once,
 // rather than a 500 on each request.
 export function checkConfig() {
+  const rawPort = process.env.FINSTORE_API_PORT;
+  const port = rawPort == null || rawPort === '' ? API_PORT : Number(rawPort);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error(`FINSTORE_API_PORT must be a port between 1 and 65535 (got ${rawPort}).`);
+  }
   const pub = publicUrl();
   extraUrls();
   if (isHosted()) {
@@ -92,7 +95,7 @@ export const DB_FILES = {
   demo: 'finstore-demo.db',
 };
 export const dbPath = (mode) => {
-  if (!DB_FILES[mode]) throw new Error(`unknown database mode: ${mode}`);
+  if (!Object.hasOwn(DB_FILES, mode)) throw new Error(`unknown database mode: ${mode}`);
   return path.join(DATA_DIR, DB_FILES[mode]);
 };
 export const WEB_DIST = process.env.FINSTORE_WEB_DIST || path.join(ROOT, 'web', 'dist');
@@ -148,8 +151,13 @@ export function writeKeys(values, file = KEYS_FILE) {
   // Written beside the target and renamed over it, so a crash mid-write never
   // leaves a half-written keys file; 0600 because it holds a secret.
   const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, text, { mode: 0o600 });
-  fs.renameSync(tmp, file);
+  try {
+    fs.writeFileSync(tmp, text, { mode: 0o600 });
+    fs.renameSync(tmp, file);
+  } catch (e) {
+    fs.rmSync(tmp, { force: true });
+    throw e;
+  }
 }
 
 export function removeKeys(keys = PLAID_KEYS, file = KEYS_FILE) {

@@ -3,7 +3,7 @@ import {
   round2, today, addDays, daysBetween, currentValue, trendPerDay, primaryCurrency, SPEND_FILTER,
   isIsoDate, isDebtType,
 } from './analytics.js';
-import { hasKey } from './validate.js';
+import { hasKey, isPlainObject, strictNumber } from './validate.js';
 import { valueSeries } from './series.js';
 import { typicalMonthlySpend } from './spending.js';
 import { badRequest, notFound } from './errors.js';
@@ -35,16 +35,19 @@ const isDown = (goal) => KINDS[goal.kind]?.direction === 'down'
   || (goal.kind === 'account' && isDebtType(accountOf(goal.account_id)?.type));
 
 const targetError = (down) => badRequest(down ? 'Target must be zero or more.' : 'Target must be a positive amount.');
-const targetOk = (t, down) => typeof t !== 'boolean' && t !== '' && t != null
-  && Number.isFinite(Number(t)) && (down ? Number(t) >= 0 : Number(t) > 0);
+const targetOk = (t, down) => {
+  const n = strictNumber(t);
+  return Number.isFinite(n) && (down ? n >= 0 : n > 0);
+};
 const optionalDate = (d) => {
   if (d != null && d !== '' && !isIsoDate(d)) throw badRequest('A target date is a date like 2027-06-30.');
   return d || null;
 };
 const optionalAmount = (v, what) => {
   if (v == null || v === '') return null;
-  if (typeof v === 'boolean' || !Number.isFinite(Number(v))) throw badRequest(`${what} must be a number.`);
-  return round2(Number(v));
+  const n = strictNumber(v);
+  if (!Number.isFinite(n)) throw badRequest(`${what} must be a number.`);
+  return round2(n);
 };
 const nameOf = (name) => {
   if (typeof name !== 'string' || !name.trim()) throw badRequest('A goal needs a name.');
@@ -82,6 +85,7 @@ export function createGoal({ name, kind, target, currency = 'USD', target_date =
 
 const FIELDS = ['name', 'target', 'target_date', 'manual_value', 'note', 'archived', 'baseline'];
 export function updateGoal(id, patch) {
+  if (!isPlainObject(patch)) throw badRequest('Send an object.');
   const goal = db.prepare('SELECT * FROM goals WHERE id = ?').get(id);
   if (!goal) throw notFound('No such goal.');
   // The same rules as createGoal: an edit is not a way around them.
@@ -126,21 +130,22 @@ export function goalStatus(goal, { asOf = today() } = {}) {
   const start = down ? (goal.baseline ?? current) : 0;
   const span = goal.target - start;
   const reachedNow = down ? current <= goal.target : current >= goal.target;
-  // No distance to cover: done only if it's actually there (a payoff goal set
-  // at today's balance hasn't been paid off yet).
-  const done = span === 0 ? (reachedNow ? 1 : 0) : (current - start) / span;
+  // No distance to cover (or a payoff goal whose baseline was already below
+  // target): done only if it's actually there.
+  const noSpan = down ? span >= 0 : span <= 0;
+  const done = noSpan ? (reachedNow ? 1 : 0) : (current - start) / span;
   const pct = Math.max(0, Math.min(1, done));
   const remaining = round2(down ? Math.max(0, current - goal.target) : Math.max(0, goal.target - current));
   const reached = reachedNow;
 
-  const series = goal.kind === 'custom' ? [] : valueSeries(goal.kind, goal.currency, goal.account_id);
+  const series = goal.kind === 'custom' ? [] : valueSeries(goal.kind, goal.currency, goal.account_id).filter((p) => p.date <= asOf);
   // The same pace the net-worth projection uses: fitted over 90 days on the
   // whole history, each account counted from its first snapshot — so linking a
   // savings account doesn't "fund" a cash goal overnight, and a newly linked
   // card doesn't read as debt growing.
   const trend = goal.kind === 'custom'
     ? null
-    : trendPerDay(valueSeries(goal.kind, goal.currency, goal.account_id, { complete: false }), 90);
+    : trendPerDay(valueSeries(goal.kind, goal.currency, goal.account_id, { complete: false }).filter((p) => p.date <= asOf), 90);
   // Progress per day, signed so that positive always means "moving toward the
   // target" whichever way the number itself is travelling.
   const perDay = trend ? (down ? -trend.perDay : trend.perDay) : null;

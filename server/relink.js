@@ -103,14 +103,15 @@ export function retireTransaction(oldId, newId) {
     set.category = old.category;
     set.category_source = old.category_source;
     set.category_original = fresh.category;
+    if (old.subcategory != null && fresh.subcategory == null) set.subcategory = old.subcategory;
   }
   if ((old.kind_source === 'user' || old.kind_source === 'rule') && fresh.kind_source !== 'user') {
     set.kind = old.kind;
     set.kind_source = old.kind_source;
   }
   // pair_id isn't carried: the classifier recomputes pairs on every run.
-  for (const col of ['note', 'reversal_of', 'split_of']) {
-    if (fresh[col] == null && old[col] != null) set[col] = old[col];
+  for (const col of ['subcategory', 'note', 'reversal_of', 'split_of']) {
+    if (fresh[col] == null && old[col] != null && !(col in set)) set[col] = old[col];
   }
   if (old.excluded && !fresh.excluded) set.excluded = old.excluded;
   const cols = Object.keys(set);

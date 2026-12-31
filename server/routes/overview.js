@@ -175,6 +175,7 @@ router.get('/api/overview', wrap(async (req, res) => {
 
   const currencies = {};
   for (const a of accounts) {
+    if (a.closed_at) continue;
     const c = (currencies[a.currency] ||= { currency: a.currency, assets: 0, debts: 0, net: 0, cash: 0, investments: 0, illiquid: 0, bucketTotals: {}, left_out: 0 });
     // Taken out of net worth by the person: still listed (so it can be put
     // back), counted in no total.

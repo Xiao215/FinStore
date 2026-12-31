@@ -64,7 +64,7 @@ export function undismissInsight(id) {
   const s = dismissedSet();
   if (s.delete(id)) setSetting('insights_dismissed', JSON.stringify([...s]));
   const m = snoozedMap();
-  if (id in m) {
+  if (Object.hasOwn(m, id)) {
     delete m[id];
     setSetting('insights_snoozed', JSON.stringify(m));
   }
@@ -681,7 +681,7 @@ function creditUtilization(ctx) {
   const cards = db.prepare(`
     SELECT id, name, balance_current, credit_limit FROM accounts
     WHERE type = 'credit' AND currency = ? AND credit_limit > 0
-      AND include_in_net_worth != 0`).all(currency);
+      AND closed_at IS NULL AND include_in_net_worth != 0`).all(currency);
   const out = [];
   for (const c of cards) {
     const pct = (c.balance_current / c.credit_limit) * 100;

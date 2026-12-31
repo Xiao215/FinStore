@@ -102,15 +102,33 @@ export function aiConfig() {
 }
 
 export function saveAiConfig(patch = {}) {
-  if ('enabled' in patch) setSetting('ai_enabled', patch.enabled ? '1' : '0');
+  if (!isPlainObject(patch)) throw new AiError(400, 'Send an object.');
+  if ('enabled' in patch) {
+    if (typeof patch.enabled !== 'boolean') throw new AiError(400, 'enabled is true or false.');
+    setSetting('ai_enabled', patch.enabled ? '1' : '0');
+  }
   if (patch.baseUrl !== undefined) {
+    if (patch.baseUrl !== null && typeof patch.baseUrl !== 'string') throw new AiError(400, 'The address must be a URL.');
     const url = String(patch.baseUrl || DEFAULT_BASE_URL).trim().replace(/\/+$/, '');
-    if (!/^https?:\/\/[^\s/]+/.test(url)) throw new AiError(400, 'The address has to start with http:// or https://');
+    let parsed;
+    try { parsed = new URL(url); } catch { parsed = null; }
+    if (!parsed || !/^https?:$/.test(parsed.protocol) || /\s/.test(url)) {
+      throw new AiError(400, 'The address has to start with http:// or https://');
+    }
     setSetting('ai_base_url', url);
   }
-  if (patch.model !== undefined) setSetting('ai_model', String(patch.model || DEFAULT_MODEL).trim());
-  if (patch.askModel !== undefined) setSetting('ai_ask_model', String(patch.askModel || DEFAULT_ASK_MODEL).trim());
-  if (patch.apiKey !== undefined) setSetting('ai_api_key', String(patch.apiKey || '').trim());
+  if (patch.model !== undefined) {
+    if (patch.model !== null && typeof patch.model !== 'string') throw new AiError(400, 'model must be text.');
+    setSetting('ai_model', String(patch.model || DEFAULT_MODEL).trim());
+  }
+  if (patch.askModel !== undefined) {
+    if (patch.askModel !== null && typeof patch.askModel !== 'string') throw new AiError(400, 'askModel must be text.');
+    setSetting('ai_ask_model', String(patch.askModel || DEFAULT_ASK_MODEL).trim());
+  }
+  if (patch.apiKey !== undefined) {
+    if (patch.apiKey !== null && typeof patch.apiKey !== 'string') throw new AiError(400, 'apiKey must be text.');
+    setSetting('ai_api_key', String(patch.apiKey || '').trim());
+  }
   if (patch.features !== undefined) {
     if (!isPlainObject(patch.features)) throw new AiError(400, 'features is an object of switches, like { "review": true }.');
     for (const [f, on] of Object.entries(patch.features)) {
@@ -152,7 +170,8 @@ function ensureLog() {
 
 export function aiLog({ limit = 50 } = {}) {
   ensureLog();
-  return db.prepare('SELECT * FROM ai_log ORDER BY id DESC LIMIT ?').all(Math.min(Number(limit) || 50, LOG_KEEP));
+  const n = Math.min(Math.max(1, Math.trunc(Number(limit)) || 50), LOG_KEEP);
+  return db.prepare('SELECT * FROM ai_log ORDER BY id DESC LIMIT ?').all(n);
 }
 
 export function clearAiLog() {
@@ -331,7 +350,7 @@ export function categoryCandidates() {
   for (const r of rows) {
     const label = r.merchant || r.name;
     const key = merchantKey(label);
-    if (!key || ruled.has(key) || P2P.test(label)) continue;
+    if (!key || ruled.has(key) || P2P.test(label) || P2P.test(r.name || '')) continue;
     // Rows arrive newest first, so the first label seen is the current one.
     const c = byKey.get(key) || { key, label, count: 0, current: r.category || 'OTHER' };
     c.count++;
@@ -381,17 +400,21 @@ export async function suggestCategories({ dryRun = false } = {}) {
   if (dryRun) return preview(messages);
   requireFeature('categories');
 
-  const { suggestions = [] } = await complete({ feature: 'categories', messages, schema: categorySchema() });
+  const resp = await complete({ feature: 'categories', messages, schema: categorySchema() });
+  const suggestions = Array.isArray(resp?.suggestions) ? resp.suggestions : [];
   const allowed = new Set(SPEND_CATEGORIES());
   const seen = new Set();
+  const rank = { high: 0, medium: 1, low: 2 };
   const out = [];
   for (const s of suggestions) {
+    if (!s || typeof s !== 'object' || !Number.isInteger(s.id) || s.id < 0 || s.id >= candidates.length) continue;
     const c = candidates[s.id];
     if (!c || seen.has(s.id) || !allowed.has(s.category) || s.category === c.current) continue;
     seen.add(s.id);
-    out.push({ ...c, suggested: s.category, confidence: s.confidence || 'medium', reason: s.reason || '' });
+    const confidence = Object.hasOwn(rank, s.confidence) ? s.confidence : 'medium';
+    const reason = typeof s.reason === 'string' ? s.reason.trim().slice(0, 120) : '';
+    out.push({ ...c, suggested: s.category, confidence, reason });
   }
-  const rank = { high: 0, medium: 1, low: 2 };
   out.sort((a, b) => rank[a.confidence] - rank[b.confidence] || b.count - a.count);
   return { suggestions: out, reviewed: candidates.length };
 }
@@ -399,6 +422,7 @@ export async function suggestCategories({ dryRun = false } = {}) {
 // Accepted suggestions become ordinary merchant rules — the same thing clicking
 // a category on the Transactions page makes, removable the same way.
 export function applyCategorySuggestions(items = []) {
+  if (!Array.isArray(items)) throw new AiError(400, 'items must be a list.');
   const allowed = new Set(SPEND_CATEGORIES());
   let rules = 0;
   let updated = 0;
@@ -462,8 +486,11 @@ const storyKey = (month, currency) => `ai_story|${month}|${currency}`;
 const hashOf = (obj) => crypto.createHash('sha1').update(JSON.stringify(obj)).digest('hex');
 
 function storyArgs({ month, currency } = {}) {
+  if (month != null && month !== '' && !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(month))) {
+    throw new AiError(400, 'month is a month like 2026-11.');
+  }
   return {
-    month: /^\d{4}-\d{2}$/.test(month || '') ? month : monthOf(today()),
+    month: month ? String(month) : monthOf(today()),
     currency: activeCurrencies().includes(currency) ? currency : primaryCurrency(),
   };
 }
@@ -533,16 +560,18 @@ export function registerAiRoutes(app, { port }) {
   app.delete('/api/ai/agent/:id', route((req, res) => res.json({ cancelled: cancelRun(req.params.id) })));
 
   // The tool server the agent talks to. JSON-RPC, one message or a batch.
-  app.post('/api/ai/mcp/:token', (req, res) => {
+  app.post('/api/ai/mcp/:token', route((req, res) => {
     const handle = (msg) => handleMcp(req.params.token, msg, logToolCall);
     if (Array.isArray(req.body)) {
+      if (!req.body.length) return res.status(400).json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Empty batch.' } });
       const out = req.body.map(handle);
+      if (out.every((o) => o.status === 404)) return res.status(404).json(out[0].body);
       const bodies = out.map((o) => o.body).filter(Boolean);
       return bodies.length ? res.status(200).json(bodies) : res.status(202).end();
     }
     const { status, body } = handle(req.body);
     return body ? res.status(status).json(body) : res.status(status).end();
-  });
+  }));
   // No server-initiated messages, so there is no event stream to open.
   app.get('/api/ai/mcp/:token', (req, res) => res.status(405).end());
   app.delete('/api/ai/mcp/:token', (req, res) => res.status(204).end());

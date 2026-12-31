@@ -5,6 +5,7 @@ import {
 } from './analytics.js';
 import { badRequest } from './errors.js';
 import { comparableDay } from './compare.js';
+import { parseCurrency, strictNumber } from './validate.js';
 
 // Monthly budgets, category by category.
 //
@@ -25,17 +26,30 @@ const spentIn = (ym, currency, asOf = today()) => db.prepare(`
 export const listBudgets = (currency) =>
   db.prepare('SELECT category, amount FROM budgets WHERE currency = ?').all(currency);
 
+const MAX_BUDGET = 1e9;
+
 export function setBudget(category, currency, amount) {
-  if (amount != null && !Number.isFinite(amount)) throw badRequest('A budget must be a number.');
-  if (amount == null || amount <= 0) {
-    db.prepare('DELETE FROM budgets WHERE category = ? AND currency = ?').run(category, currency);
+  if (typeof category !== 'string' || !category.trim() || !/^[A-Z][A-Z0-9_]*$/.test(category)) {
+    throw badRequest('Invalid budget category.');
+  }
+  const cur = parseCurrency(currency, () => { throw badRequest('A currency is a three-letter code, like USD.'); });
+  if (amount == null || amount === '') {
+    db.prepare('DELETE FROM budgets WHERE category = ? AND currency = ?').run(category, cur);
+    return null;
+  }
+  const n = strictNumber(amount);
+  if (!Number.isFinite(n)) throw badRequest('A budget must be a number.');
+  if (n > MAX_BUDGET) throw badRequest('Budget amount is too large.');
+  const rounded = round2(n);
+  if (rounded <= 0) {
+    db.prepare('DELETE FROM budgets WHERE category = ? AND currency = ?').run(category, cur);
     return null;
   }
   db.prepare(`
     INSERT INTO budgets (category, currency, amount, updated_at) VALUES (?, ?, ?, datetime('now'))
     ON CONFLICT(category, currency) DO UPDATE SET amount = excluded.amount, updated_at = excluded.updated_at`)
-    .run(category, currency, round2(amount));
-  return { category, currency, amount: round2(amount) };
+    .run(category, cur, rounded);
+  return { category, currency: cur, amount: rounded };
 }
 
 // A suggestion has to be livable or it gets ignored: the median of recent whole
@@ -64,15 +78,13 @@ export function suggestions(currency, { months = 6, asOf = today() } = {}) {
   }
 
   const whole = firstWholeMonth(currency);
+  const eligible = whole ? window.filter((m) => m >= whole) : [];
   const out = [];
   for (const [category, months_] of byCat) {
     // Months with no charge in a category are real zeros for the median — a
-    // category you hit twice in six months shouldn't be budgeted at its two-month
-    // average. But a category that simply has no history that far back would be
-    // punished by zeros it never had the chance to fill.
-    // Nor does the ledger's own first month count when it starts mid-month.
-    const first = [...months_.keys()].sort()[0];
-    const eligible = window.filter((m) => m >= first && whole && m >= whole);
+    // category you hit once in six months shouldn't be budgeted from only the
+    // months after that charge. Only months before the ledger's first whole
+    // month are excluded.
     const vals = eligible.map((m) => months_.get(m) || 0);
     if (vals.length < 2) continue;
     const med = median(vals);

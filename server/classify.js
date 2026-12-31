@@ -116,18 +116,20 @@ const NOT_SPEND_CATEGORIES = new Set([...TRANSFER_CATEGORIES, 'INCOME', 'OTHER']
 
 // Wording or category that says "moving my own money". "Payment" alone says it
 // only on a card or loan, or next to a card's name: a bill payment is spending.
+function transferWords(name, role) {
+  return TRANSFER_WORDS.test(name) || (PAYMENT_WORDS.test(name) && (role === 'credit' || role === 'loan' || CARD_WORDS.test(name)));
+}
+
 function transferish(t, role) {
   if (TRANSFER_CATEGORIES.has(t.category_original || t.category)) return true;
-  const name = t.name || '';
-  if (TRANSFER_WORDS.test(name)) return true;
-  return PAYMENT_WORDS.test(name) && (role === 'credit' || role === 'loan' || CARD_WORDS.test(name));
+  return transferWords(t.name || '', role);
 }
 
 // Whether a row may pair at all, and how strongly it looks like a transfer.
 function pairLeg(t, role) {
   const anchor = t.decided && PAIR_KINDS.has(t.kind);
   const bankCat = t.category_original || t.category;
-  const words = TRANSFER_WORDS.test(t.name || '');
+  const words = transferWords(t.name || '', role);
   // A leg the person called something else (spending, income …) is theirs to
   // say: it never pairs.
   const blocked = (t.decided && !anchor) || (!anchor && (
@@ -174,7 +176,9 @@ function findPairs(rows, roles) {
       }
     }
   }
-  candidates.sort((x, y) => x.score - y.score || (x.a.id < y.a.id ? -1 : 1) || (x.b.id < y.b.id ? -1 : 1));
+  candidates.sort((x, y) => x.score - y.score
+    || (x.a.id < y.a.id ? -1 : x.a.id > y.a.id ? 1 : 0)
+    || (x.b.id < y.b.id ? -1 : x.b.id > y.b.id ? 1 : 0));
   const used = new Set();
   const pairs = [];
   for (const c of candidates) {

@@ -2,7 +2,7 @@ import db from './db.js';
 import { round2, primaryCurrency } from './analytics.js';
 import { hasKey } from './validate.js';
 import {
-  resolveSecurity, loadMaster, mixOf, coversOf, isFund, isCashHolding, symbolOf, CA_LISTING, LOOK_THROUGH,
+  resolveSecurity, loadMaster, mixOf, coversOf, isFund, isCashHolding, symbolOf, keyOf, CA_LISTING, LOOK_THROUGH,
 } from './securities.js';
 
 // What the portfolio is actually exposed to, as opposed to what it contains.
@@ -126,7 +126,8 @@ export function portfolioAnalysis({ currency = primaryCurrency() } = {}) {
   const bySecurity = new Map();
   for (const r of rows) {
     const cash = isCash(r);
-    let h = bySecurity.get(r.security_id);
+    const key = cash ? `cash:${r.security_id}` : keyOf(r);
+    let h = bySecurity.get(key);
     if (!h) {
       h = {
         securityId: r.security_id,
@@ -140,7 +141,7 @@ export function portfolioAnalysis({ currency = primaryCurrency() } = {}) {
         value: 0,
         accounts: [],
       };
-      bySecurity.set(r.security_id, h);
+      bySecurity.set(key, h);
     }
     h.value = round2(h.value + r.value);
     if (!h.accounts.includes(r.account_name)) h.accounts.push(r.account_name);

@@ -1,6 +1,7 @@
 import express from 'express';
 import { wrap } from '../http.js';
 import { primaryCurrency, activeCurrencies } from '../analytics.js';
+import { isReservedKey } from '../validate.js';
 import { generateInsights, dismissInsight, snoozeInsight, undismissAll, undismissInsight } from '../insights.js';
 import { monthReview } from '../review.js';
 
@@ -11,15 +12,17 @@ router.get('/api/insights', wrap(async (req, res) => {
   res.json({ ...generateInsights({ includeDismissed: 'all' in req.query }) });
 }));
 
+const validId = (id) => typeof id === 'string' && id.trim().length > 0 && id.length <= 160 && !isReservedKey(id.trim());
+
 router.post('/api/insights/dismiss', wrap(async (req, res) => {
-  if (!req.body?.id) return res.status(400).json({ error: 'id is required' });
-  dismissInsight(req.body.id);
+  if (!validId(req.body?.id)) return res.status(400).json({ error: 'id must be a non-empty string' });
+  dismissInsight(req.body.id.trim());
   res.json(generateInsights({}));
 }));
 
 router.post('/api/insights/snooze', wrap(async (req, res) => {
-  if (!req.body?.id) return res.status(400).json({ error: 'id is required' });
-  snoozeInsight(req.body.id, req.body.days ?? 30);
+  if (!validId(req.body?.id)) return res.status(400).json({ error: 'id must be a non-empty string' });
+  snoozeInsight(req.body.id.trim(), req.body.days ?? 30);
   res.json(generateInsights({}));
 }));
 

@@ -7,6 +7,7 @@ import { flowRows } from './flows.js';
 import { limitKeyFor, workplaceSources, estimateMatch } from './retirement.js';
 import { getProfile } from './profile.js';
 import { loadMaster, resolveSecurity } from './securities.js';
+import { rateOn } from './fx.js';
 import { badRequest } from './errors.js';
 
 // The true savings rate (Phase 5).
@@ -128,26 +129,32 @@ function payrollParts(currency, range) {
   let whole = true;
   let missing = 0;
   const pm = profileMatch();
-  for (const a of plans) {
-    for (const y of yearsIn(range.from, range.to)) {
-      const share = shareOfYear(y, range.from, range.to);
-      if (!(share > 0)) continue;
+  for (const y of yearsIn(range.from, range.to)) {
+    const share = shareOfYear(y, range.from, range.to);
+    if (!(share > 0)) continue;
+    let yearEnteredMatch = false;
+    let yearDeferrals = 0;
+    let yearHasSourced = false;
+    for (const a of plans) {
       const s = workplaceSources(a.id, y);
       if (!s) { missing++; continue; }
       sourced.add(`${a.id}|${y}`);
+      yearHasSourced = true;
       if (Math.abs(share - 1) > 1e-9) whole = false;
       for (const k of Object.keys(deferrals)) deferrals[k] += (s[k] || 0) * share;
+      yearDeferrals += (s.pretax || 0) + (s.roth || 0);
       if (s.match != null) {
+        yearEnteredMatch = true;
         anyMatch = true;
         match += s.match * share;
-      } else {
-        // No match entered for the year: the profile's match, said to be an
-        // estimate. A capped formula with no pay figure is only an upper
-        // bound and is not counted (retirement.js says the same).
-        const est = estimateMatch(pm, { deferrals: (s.pretax || 0) + (s.roth || 0) });
-        if (est && !est.upperBound) { anyMatch = true; matchKnown = false; match += est.amount * share; }
-        else if (est) matchUpTo += est.amount * share;
       }
+    }
+    if (yearHasSourced && !yearEnteredMatch) {
+      // No match entered for the year across any plan: apply the profile's
+      // match once per year so a multi-plan user isn't double-counted.
+      const est = estimateMatch(pm, { deferrals: yearDeferrals });
+      if (est && !est.upperBound) { anyMatch = true; matchKnown = false; match += est.amount * share; }
+      else if (est) matchUpTo += est.amount * share;
     }
   }
   const total = deferrals.pretax + deferrals.roth + deferrals.after_tax;
@@ -195,6 +202,11 @@ function vestPart(currency, range) {
     const s = id ? secs.get(id) : null;
     return !!s && !!resolveSecurity({ security_id: s.id, ticker: s.ticker, name: s.name, type: s.type, currency: s.currency }, master).employer_stock;
   };
+  const toCurrency = (amt, fromCur, date) => {
+    if (!fromCur || fromCur === currency) return amt;
+    const fx = rateOn(fromCur, currency, date);
+    return fx ? amt * fx.rate : null;
+  };
   let amount = 0;
   let found = 0;
   for (const a of accounts) {
@@ -202,7 +214,9 @@ function vestPart(currency, range) {
       if ((r.subtype || '').toLowerCase() === 'account transfer') continue;
       if (!(r.moneyIn > 0)) continue;
       if (!isEmployer(r.security_id) && !VEST.test(r.name || '')) continue;
-      amount += r.moneyIn;
+      const v = toCurrency(r.moneyIn, r.currency, r.date);
+      if (v == null) continue;
+      amount += v;
       found++;
     }
   }
@@ -257,7 +271,11 @@ function otherPart(currency, range, sourced) {
   for (const a of investmentAccounts(currency)) {
     for (const r of flowRows(a.id, { flows: ['contribution'], from: range.from, to: range.to })) {
       if (sourced.has(`${a.id}|${Number(r.date.slice(0, 4))}`)) continue;
-      if (r.moneyIn > 0) contributions.push({ date: r.date, amount: r.moneyIn, left: r.moneyIn });
+      if (!(r.moneyIn > 0)) continue;
+      const fx = r.currency && r.currency !== currency ? rateOn(r.currency, currency, r.date) : null;
+      if (r.currency && r.currency !== currency && !fx) continue;
+      const val = fx ? round2(r.moneyIn * fx.rate) : r.moneyIn;
+      contributions.push({ date: r.date, amount: val, left: val });
     }
   }
   if (!contributions.length) return { amount: 0, contributed: 0, fromLedger: 0, known: false };

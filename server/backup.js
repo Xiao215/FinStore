@@ -16,16 +16,15 @@ const NAME = /^finstore-(production|sandbox|demo)-(\d{8}-\d{6})-([a-z]+)\.db$/;
 const stampOf = (d = new Date()) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, '').replace('T', '-');
 
 export function snapshotDatabase(conn, mode, reason = 'manual', { dir = BACKUP_DIR, now = new Date() } = {}) {
-  if (!KEEP[reason]) throw new Error(`unknown backup reason: ${reason}`);
+  if (!Object.hasOwn(KEEP, reason)) throw new Error(`unknown backup reason: ${reason}`);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   let file = path.join(dir, `finstore-${mode}-${stampOf(now)}-${reason}.db`);
   // Two copies in the same second (a deploy right after a migration) must not
   // collide: VACUUM INTO refuses to overwrite.
   for (let n = 1; fs.existsSync(file); n++) file = path.join(dir, `finstore-${mode}-${stampOf(new Date(now.getTime() + n * 1000))}-${reason}.db`);
-  // Written under another name and renamed when whole, so a copy cut short (a
-  // full disk, a power cut) never looks like a backup to listBackups or to the
-  // Mac pulling them.
-  const partial = `${file}.partial`;
+  // Written under a PID-scoped name and renamed when whole, so concurrent
+  // processes never clobber each other and a copy cut short never looks whole.
+  const partial = `${file}.${process.pid}.partial`;
   sweepPartials(dir, new Date());
   fs.rmSync(partial, { force: true });
   try {
@@ -61,7 +60,10 @@ export function listBackups({ dir = BACKUP_DIR, mode = null } = {}) {
       if (!m || (mode && m[1] !== mode)) return null;
       const s = m[2];
       const at = `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}T${s.slice(9, 11)}:${s.slice(11, 13)}:${s.slice(13, 15)}Z`;
-      return { file: path.join(dir, name), name, mode: m[1], at, reason: m[3], bytes: fs.statSync(path.join(dir, name)).size };
+      const file = path.join(dir, name);
+      let bytes;
+      try { bytes = fs.statSync(file).size; } catch { return null; }
+      return { file, name, mode: m[1], at, reason: m[3], bytes };
     })
     .filter(Boolean)
     .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));

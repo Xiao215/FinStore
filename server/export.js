@@ -33,7 +33,7 @@ export const toCsv = (rows) => {
 
 const QUERIES = {
   transactions: `
-    SELECT t.date, t.name, t.merchant, t.display_name AS your_name, t.amount, t.currency, t.category, t.category_detail,
+    SELECT t.date, t.name, t.merchant, t.display_name AS your_name, t.amount, t.currency, t.category, t.subcategory, t.category_detail,
            t.kind, t.excluded AS left_out, t.split_of AS part_of, t.note,
            t.pending, a.name AS account, a.mask, a.type AS account_type, i.institution_name AS institution
     FROM transactions t JOIN accounts a ON a.id = t.account_id JOIN items i ON i.id = a.item_id

@@ -394,14 +394,14 @@ function manualFields(body, cur = null) {
     end_date: has('endDate') ? (body.endDate == null || body.endDate === '' ? null
       : date(body.endDate, 'End date', { min: addDays(today, -400), max: addDays(today, 3660) })) : (cur?.end_date ?? null),
     account_id: has('accountId') ? (body.accountId == null ? null : parseId(body.accountId)) : (cur?.account_id ?? null),
-    category: has('category') ? text(body.category, 'Category', { max: 40 }) : (cur?.category ?? null),
+    category: has('category') ? text(body.category, 'Category', { max: 64 }) : (cur?.category ?? null),
     note: has('note') ? text(body.note, 'Note', { max: 200 }) : (cur?.note ?? null),
   };
   if (has('currency')) {
     if (typeof body.currency !== 'string' || !/^[A-Z]{3}$/.test(body.currency)) fail('Currency must be a three-letter code like USD.');
     f.currency = body.currency;
   }
-  if (f.category && !/^[A-Z][A-Z_]*$/.test(f.category)) fail('Category must be a category code like RENT_AND_UTILITIES.');
+  if (f.category && !/^[A-Z][A-Z0-9_]*$/.test(f.category)) fail('Category must be a category code like RENT_AND_UTILITIES.');
   if (f.end_date && f.end_date < f.anchor_date) fail('The end date must be on or after the next due date.');
   if (f.account_id != null) {
     const a = db.prepare('SELECT id, currency FROM accounts WHERE id = ?').get(f.account_id);

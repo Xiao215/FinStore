@@ -60,14 +60,14 @@ const CONTROL = /[\u0000-\u001f\u007f]/;
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // One keyword as a whole-word pattern. A space or hyphen between its words
 // matches any run of spaces and hyphens, or none.
-const keywordRe = (w) => `(?<!\\w)${w.trim().split(/[\s-]+/).map(escapeRe).join('[\\s-]*')}(?!\\w)`;
+const keywordRe = (w) => `(?<!\\w)${w.trim().replace(/^[\s-]+|[\s-]+$/g, '').split(/[\s-]+/).map(escapeRe).join('[\\s-]*')}(?!\\w)`;
 // "for 2025" names its year outright. retirement.js reads the year from it
 // before either list; it counts as labelled, so such a row is never called
 // ambiguous.
 const NAMED_YEAR = '\\bfor\\s+20\\d\\d\\b';
 
 const isKeywordList = (v) => Array.isArray(v) && v.length > 0 && v.length <= KEYWORDS_MAX
-  && v.every((w) => typeof w === 'string' && w.trim() && w.trim().length <= KEYWORD_MAX && !CONTROL.test(w));
+  && v.every((w) => typeof w === 'string' && /[A-Za-z0-9]/.test(w) && w.trim().length <= KEYWORD_MAX && !CONTROL.test(w));
 
 function validTaxYearLabels(v) {
   if (!isPlainObject(v)) throw badRequest('taxYearLabels is { prior: [...], current: [...] }: lists of words.');

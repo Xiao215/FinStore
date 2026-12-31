@@ -187,7 +187,8 @@ export function removeValuation(accountId, date) {
   // The last valuation is the account's whole reason to exist — deleting it would
   // leave a row with a balance nothing backs up.
   if (rest.length <= 1) throw badRequest('an account needs at least one valuation');
-  db.prepare(`DELETE FROM balance_snapshots WHERE account_id = ? AND date = ? AND source = 'manual'`).run(accountId, date);
+  const { changes } = db.prepare(`DELETE FROM balance_snapshots WHERE account_id = ? AND date = ? AND source = 'manual' AND is_valuation = 1`).run(accountId, date);
+  if (!changes) throw notFound(`No valuation on ${date}.`);
   rebuildSeries(accountId);
 }
 
@@ -262,9 +263,14 @@ export function getManual(id) {
 }
 
 export function createManual({ name, kind, subtype, currency = 'USD', value, asOf, note, apr, minimum_payment }) {
-  const k = KIND[kind];
+  const k = Object.hasOwn(KIND, kind ?? '') ? KIND[kind] : null;
   if (!k) throw badRequest(`unknown kind: ${kind}`);
-  if (!name || !String(name).trim()) throw badRequest('name is required');
+  if (typeof name !== 'string' || !name.trim()) throw badRequest('name is required');
+  if (note != null && typeof note !== 'string') throw badRequest('note must be text');
+  const validSubtypes = k.subtypes ? k.subtypes.map(([s]) => s) : null;
+  if (subtype != null && validSubtypes && !validSubtypes.includes(subtype)) {
+    throw badRequest(`subtype must be one of ${validSubtypes.join(', ')}`);
+  }
   // It becomes one of the app's currencies (and can be made the home one), so
   // it has to be a real code, not "xau dollars".
   if (typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency)) throw badRequest('A currency is a three-letter code, like USD.');
@@ -276,12 +282,12 @@ export function createManual({ name, kind, subtype, currency = 'USD', value, asO
   const itemId = manualItemId();
   const id = db.prepare(`
     INSERT INTO accounts (item_id, plaid_account_id, name, official_name, mask, type, subtype, currency,
-                          balance_current, balance_available, credit_limit, updated_at, manual_kind, manual_note, apr, minimum_payment)
-    VALUES (?, ?, ?, NULL, NULL, ?, ?, ?, ?, NULL, NULL, datetime('now'), ?, ?, ?, ?)`)
-    .run(itemId, `manual_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`, String(name).trim(),
+                          balance_current, balance_available, credit_limit, updated_at, manual_kind, manual_note, apr, minimum_payment, apr_source, minimum_source)
+    VALUES (?, ?, ?, NULL, NULL, ?, ?, ?, ?, NULL, NULL, datetime('now'), ?, ?, ?, ?, ?, ?)`)
+    .run(itemId, `manual_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`, name.trim(),
       k.type, (k.subtypes ? subtype : null) || k.subtype, currency, amount,
-      kind, note ? String(note).trim() : null,
-      rate, minimum).lastInsertRowid;
+      kind, note ? note.trim() : null,
+      rate, minimum, rate != null ? 'user' : null, minimum != null ? 'user' : null).lastInsertRowid;
 
   setValuation(id, date, amount);
   return getManual(id);
@@ -290,8 +296,10 @@ export function createManual({ name, kind, subtype, currency = 'USD', value, asO
 const PATCHABLE = { name: 'name', note: 'manual_note', subtype: 'subtype', apr: 'apr', minimum_payment: 'minimum_payment' };
 
 export function updateManual(id, patch) {
+  if (patch == null || typeof patch !== 'object' || Array.isArray(patch)) throw badRequest('Send an object.');
   const existing = getManual(id);
   if (!existing) throw notFound();
+  const k = KIND[existing.kind];
   // Everything is checked before anything is written, so a bad value doesn't
   // leave the rename beside it half-applied.
   const valuation = patch.value != null
@@ -301,17 +309,31 @@ export function updateManual(id, patch) {
   if (valuation) refuseIfClosed(id);
   const updates = [];
   for (const [field, col] of Object.entries(PATCHABLE)) {
-    if (!(field in patch)) continue;
+    if (!Object.hasOwn(patch, field)) continue;
     let v = patch[field];
     if (field === 'name') {
-      if (!v || !String(v).trim()) throw badRequest('name is required');
-      v = String(v).trim();
+      if (typeof v !== 'string' || !v.trim()) throw badRequest('name is required');
+      v = v.trim();
+    } else if (field === 'note') {
+      if (v != null && typeof v !== 'string') throw badRequest('note must be text');
+      v = v ? v.trim() : null;
+    } else if (field === 'subtype') {
+      const validSubtypes = k?.subtypes ? k.subtypes.map(([s]) => s) : null;
+      if (v != null && (typeof v !== 'string' || (validSubtypes && !validSubtypes.includes(v)))) {
+        throw badRequest(validSubtypes ? `subtype must be one of ${validSubtypes.join(', ')}` : 'subtype must be text');
+      }
+      v = v || k?.subtype || null;
+    } else if (field === 'apr' || field === 'minimum_payment') {
+      v = term(v, field);
+      updates.push([field === 'apr' ? 'apr_source' : 'minimum_source', v != null ? 'user' : null]);
     }
-    if (field === 'apr' || field === 'minimum_payment') v = term(v, field);
     updates.push([col, v ?? null]);
   }
-  for (const [col, v] of updates) db.prepare(`UPDATE accounts SET ${col} = ? WHERE id = ?`).run(v, id);
-  if (valuation) setValuation(id, valuation.date, valuation.amount);
+  db.transaction(() => {
+    for (const [col, v] of updates) db.prepare(`UPDATE accounts SET ${col} = ? WHERE id = ?`).run(v, id);
+    if (updates.length) db.prepare(`UPDATE accounts SET updated_at = datetime('now') WHERE id = ?`).run(id);
+    if (valuation) setValuation(id, valuation.date, valuation.amount);
+  })();
   return getManual(id);
 }
 

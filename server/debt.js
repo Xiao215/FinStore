@@ -1,7 +1,7 @@
 import db from './db.js';
-import { round2, today, isDebtType, monthOf, shiftMonth, median, SPEND_FILTER, INCOME_FILTER } from './analytics.js';
+import { round2, today, isDebtType, monthOf, shiftMonth, median, firstWholeMonth, SPEND_FILTER, INCOME_FILTER } from './analytics.js';
 import { badRequest, notFound } from './errors.js';
-import { onlyKeys } from './validate.js';
+import { onlyKeys, strictNumber } from './validate.js';
 import { bankDetail, setTerm, sourceOf, rollMonthly } from './liabilities.js';
 
 // What the debt actually costs, and the shortest way out.
@@ -33,10 +33,11 @@ const CARD_MIN_FLOOR = 25;
 // bankTerms): no minimum on file, not a card that may go unpaid forever — a
 // balance on a card always has one.
 export const estimateMinimum = (a) => {
+  if (!(a.balance > 0)) return { amount: 0, estimated: false };
   const cardZero = a.type === 'credit' && Number(a.minimum_payment) === 0 && a.balance > 0;
   if (a.minimum_payment != null && !cardZero) return { amount: round2(a.minimum_payment), estimated: false };
   if (a.type !== 'credit') return { amount: null, estimated: false };
-  return { amount: round2(Math.max(a.balance * CARD_MIN_RATE, CARD_MIN_FLOOR)), estimated: true };
+  return { amount: round2(Math.min(a.balance, Math.max(a.balance * CARD_MIN_RATE, CARD_MIN_FLOOR))), estimated: true };
 };
 
 // Where money paid towards each debt shows up, between `from` and `to`
@@ -113,7 +114,7 @@ export function debtAccounts(currency) {
            a.apr_source, a.minimum_source, a.next_due_date, a.next_due_source,
            i.institution_name AS institution, i.is_manual
     FROM accounts a JOIN items i ON i.id = a.item_id
-    WHERE a.currency = ? AND a.type IN ('credit', 'loan') AND a.include_in_net_worth != 0
+    WHERE a.currency = ? AND a.type IN ('credit', 'loan') AND a.closed_at IS NULL AND a.include_in_net_worth != 0
     ORDER BY a.balance_current DESC`).all(currency);
 
   const since = `${shiftMonth(monthOf(today()), -6)}-01`;
@@ -202,19 +203,27 @@ export function simulate(accounts, { extra = 0, strategy = 'avalanche', roll = t
     let budget = extra + (roll ? [...state.values()].reduce((s, a) => s + (a.clearedMonth ? a.minimum : 0), 0) : 0);
     let monthInterest = 0;
 
+    // Pass 1: every owing debt gets its interest and minimum payment. Any
+    // leftover from a debt cleared by its minimum joins the rollover budget.
     for (const a of owing) {
       const st = state.get(a.id);
-      const target = round2(st.minimum + budget);
-      const r = step(st.balance, st.apr, target);
-      // Without rolling, only the extra travels — the unused part of a minimum is
-      // money that goes back to ordinary spending, which is the whole point of
-      // the do-nothing baseline.
-      const spare = round2(target - r.paid);
-      budget = roll ? spare : Math.min(budget, spare);
+      const r = step(st.balance, st.apr, st.minimum);
       st.balance = r.balance;
       st.interest = round2(st.interest + r.interest);
       st.paid = round2(st.paid + r.paid);
       monthInterest += r.interest;
+      if (roll) budget = round2(budget + Math.max(0, st.minimum - r.paid));
+      if (st.balance <= 0.005 && !st.clearedMonth) st.clearedMonth = month;
+    }
+    // Pass 2: direct the remaining extra + rolled budget in priority order.
+    for (const a of owing) {
+      if (budget <= 0.005) break;
+      const st = state.get(a.id);
+      if (st.balance <= 0.005) continue;
+      const applied = round2(Math.min(budget, st.balance));
+      st.balance = round2(st.balance - applied);
+      st.paid = round2(st.paid + applied);
+      budget = round2(budget - applied);
       if (st.balance <= 0.005 && !st.clearedMonth) st.clearedMonth = month;
     }
     totalInterest = round2(totalInterest + monthInterest);
@@ -391,19 +400,24 @@ export function debtPlan({ currency, extra = 0 } = {}) {
  * page to reconstruct: rounding and halving aren't invertible, and a page that
  * doubles the suggestion back tells someone with $6 spare that they had $50.
  */
-export function suggestedExtra(currency) {
+export function suggestedExtra(currency, { asOf = today() } = {}) {
+  const curMonth = monthOf(asOf);
+  const whole = firstWholeMonth(currency);
+  const winStart = shiftMonth(curMonth, -6);
+  const startMonth = whole && whole > winStart ? whole : winStart;
+  const from = `${startMonth}-01`;
+  const to = `${curMonth}-01`;
+  if (from >= to) return null;
   const rows = db.prepare(`
     SELECT substr(date, 1, 7) AS month,
       SUM(CASE WHEN ${SPEND_FILTER} THEN amount ELSE 0 END) AS spend,
       SUM(CASE WHEN ${INCOME_FILTER} THEN -amount ELSE 0 END) AS income
     FROM transactions
-    WHERE currency = ? AND date >= date(?, 'start of month', '-6 months') AND date < date(?, 'start of month')
-    GROUP BY month`).all(currency, today(), today());
+    WHERE currency = ? AND date >= ? AND date < ?
+    GROUP BY month`).all(currency, from, to);
   const surpluses = rows.filter((r) => r.income > 0).map((r) => r.income - r.spend);
   if (surpluses.length < 3) return null;
 
-  const from = `${shiftMonth(monthOf(today()), -6)}-01`;
-  const to = `${monthOf(today())}-01`;
   // Every debt in the currency, including ones taken out of net worth: money
   // leaving to pay them is not spare either way.
   const debts = db.prepare(`SELECT id, name FROM accounts WHERE currency = ? AND type IN ('credit', 'loan')`).all(currency);
@@ -415,7 +429,7 @@ export function suggestedExtra(currency) {
   let committed = unseen.filter((p) => !p.inSpend).reduce((s, p) => s + p.amount, 0);
   for (const a of debts) {
     const paid = byDebt.get(a.id).filter((p) => !p.inSpend).reduce((s, p) => s + p.amount, 0);
-    committed += Math.max(0, paid - (charged.get(a.id) || 0));
+    committed += Math.max(0, paid - Math.max(0, charged.get(a.id) || 0));
   }
   // Per month the ledger actually covers in the window: a ledger four months
   // old must not spread four months of payments over six.
@@ -449,7 +463,7 @@ export function setTerms(accountId, body) {
       if (Number.isNaN(t) || new Date(t).toISOString().slice(0, 10) !== v) throw badRequest('A due date is a real day, written YYYY-MM-DD.');
       return v;
     }
-    const n = Number(v);
+    const n = strictNumber(v);
     if (!Number.isFinite(n) || n < 0 || n > TERM_LIMITS[field]) throw badRequest('out of range');
     return n;
   };

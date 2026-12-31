@@ -5,6 +5,7 @@ import { getPlaid, isDemo } from '../plaid.js';
 import { wrap } from '../http.js';
 import { plaidRedirectUri } from '../config.js';
 import { badRequest, notFound } from '../errors.js';
+import { parsePositiveInt } from '../validate.js';
 import { today, activeCurrencies } from '../analytics.js';
 import { syncAll, syncIdle, demoSync } from '../sync.js';
 import { relinkItem, disconnectItem } from '../relink.js';
@@ -121,10 +122,11 @@ router.post('/api/plaid/link_token', wrap(async (req, res) => {
   const plaid = getPlaid();
   const { itemId } = req.body || {};
   if (itemId != null) {
+    const id = parsePositiveInt(itemId, 'itemId');
     // Update mode: the person signs in again on the bank's page and the SAME
     // item carries on — same accounts, same history, same snapshots. Linking a
     // second time instead would create new account ids and double everything.
-    const item = db.prepare('SELECT * FROM items WHERE id = ? AND is_demo = 0 AND is_manual = 0').get(itemId);
+    const item = db.prepare('SELECT * FROM items WHERE id = ? AND is_demo = 0 AND is_manual = 0').get(id);
     if (!item) throw notFound('No linked institution with that id.');
     if (item.access_token) {
       try {
@@ -149,7 +151,8 @@ router.post('/api/plaid/link_token', wrap(async (req, res) => {
 // item works again, so clear its status and pull what was missed.
 router.post('/api/plaid/reconnected', wrap(async (req, res) => {
   if (isDemo()) throw badRequest('Demo mode');
-  const item = db.prepare('SELECT * FROM items WHERE id = ? AND is_demo = 0 AND is_manual = 0').get(req.body?.itemId);
+  const id = parsePositiveInt(req.body?.itemId, 'itemId');
+  const item = db.prepare('SELECT * FROM items WHERE id = ? AND is_demo = 0 AND is_manual = 0').get(id);
   if (!item) throw notFound('No linked institution with that id.');
   db.prepare(`UPDATE items SET status = 'ok', status_detail = NULL, fail_count = 0, next_retry_at = NULL WHERE id = ?`).run(item.id);
   const r = await syncAll({ only: [item.id], fresh: true });
@@ -173,7 +176,10 @@ function duplicateOf(institutionId, accounts) {
 router.post('/api/plaid/exchange', wrap(async (req, res) => {
   if (isDemo()) throw badRequest('Demo mode');
   const { public_token, institution, replaces } = req.body || {};
-  if (!public_token) throw badRequest('public_token is required');
+  if (typeof public_token !== 'string' || !public_token.trim()) throw badRequest('public_token is required');
+  const replacesId = replaces != null ? parsePositiveInt(replaces, 'replaces') : null;
+  const instName = typeof institution?.name === 'string' && institution.name.trim() ? institution.name.trim() : 'Unknown';
+  const instId = typeof institution?.institution_id === 'string' && institution.institution_id.trim() ? institution.institution_id.trim() : null;
   const plaid = getPlaid();
   const { data } = await plaid.itemPublicTokenExchange({ public_token });
   const { data: acct } = await plaid.accountsGet({ access_token: data.access_token });
@@ -182,15 +188,15 @@ router.post('/api/plaid/exchange', wrap(async (req, res) => {
   // Which existing item this link continues: the one the person asked to
   // reconnect, or one that is plainly the same login and no longer works.
   let target = null;
-  if (replaces != null) {
-    target = db.prepare('SELECT * FROM items WHERE id = ? AND is_demo = 0 AND is_manual = 0').get(replaces);
+  if (replacesId != null) {
+    target = db.prepare('SELECT * FROM items WHERE id = ? AND is_demo = 0 AND is_manual = 0').get(replacesId);
     if (!target) { await giveBack(); throw notFound('No linked institution with that id.'); }
-    if (target.institution_id && institution?.institution_id && target.institution_id !== institution.institution_id) {
+    if (target.institution_id && instId && target.institution_id !== instId) {
       await giveBack();
-      throw badRequest(`That sign-in was for ${institution.name || 'a different bank'}, not ${target.institution_name}. Nothing changed.`);
+      throw badRequest(`That sign-in was for ${instName || 'a different bank'}, not ${target.institution_name}. Nothing changed.`);
     }
   } else {
-    const dup = duplicateOf(institution?.institution_id, acct.accounts);
+    const dup = duplicateOf(instId, acct.accounts);
     if (dup) {
       // The same login linked twice. Give the new one back rather than count
       // every balance and transaction twice; if the existing one is broken,
@@ -218,7 +224,7 @@ router.post('/api/plaid/exchange', wrap(async (req, res) => {
   }
 
   const rowId = db.prepare(`INSERT INTO items (plaid_item_id, access_token, institution_name, institution_id) VALUES (?, ?, ?, ?)`)
-    .run(data.item_id, data.access_token, institution?.name || 'Unknown', institution?.institution_id || null).lastInsertRowid;
+    .run(data.item_id, data.access_token, instName, instId).lastInsertRowid;
   // First real item marks the data as owned by this Plaid account (see /api/setup guard)
   setSetting('data_client_id', process.env.PLAID_CLIENT_ID);
   const r = await syncAll({ only: [Number(rowId)], fresh: true });
@@ -227,8 +233,9 @@ router.post('/api/plaid/exchange', wrap(async (req, res) => {
 
 // Stop syncing a bank, keep everything it brought in.
 router.post('/api/items/:id/disconnect', wrap(async (req, res) => {
+  const id = parsePositiveInt(req.params.id);
   await syncIdle();
-  const token = disconnectItem(Number(req.params.id));
+  const token = disconnectItem(id);
   if (token && getPlaid()) { try { await getPlaid().itemRemove({ access_token: token }); } catch { /* already gone */ } }
   res.json({ ok: true });
 }));

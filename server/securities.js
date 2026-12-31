@@ -342,14 +342,13 @@ export function seedSecuritiesMaster() {
 export function listSecurities({ all = false } = {}) {
   const master = loadMaster();
   const held = db.prepare(`
-    SELECT h.security_id, s.ticker, s.name, s.type, s.currency AS security_currency, h.currency,
-           SUM(h.value) AS value, COUNT(DISTINCT h.account_id) AS accounts
+    SELECT h.account_id, h.security_id, s.ticker, s.name, s.type, s.currency AS security_currency, h.currency, h.value
     FROM holdings h
     JOIN securities s ON s.id = h.security_id
     JOIN accounts a ON a.id = h.account_id
-    WHERE h.value > 0 AND a.closed_at IS NULL AND a.include_in_net_worth != 0
-    GROUP BY h.security_id, h.currency`).all();
+    WHERE h.value > 0 AND a.closed_at IS NULL AND a.include_in_net_worth != 0`).all();
   const byKey = new Map();
+  const acctSets = new Map();
   for (const h of held) {
     const row = { security_id: h.security_id, ticker: h.ticker, name: h.name, type: h.type, currency: h.security_currency || h.currency };
     if (isCashHolding(row)) continue;
@@ -374,9 +373,11 @@ export function listSecurities({ all = false } = {}) {
         accounts: 0,
       };
       byKey.set(key, item);
+      acctSets.set(key, new Set());
     }
     item.held[h.currency] = round2((item.held[h.currency] || 0) + h.value);
-    item.accounts += h.accounts;
+    acctSets.get(key).add(h.account_id);
+    item.accounts = acctSets.get(key).size;
   }
   if (all) {
     for (const [key, e] of master) {
@@ -422,16 +423,22 @@ function cleanWeights(raw) {
  * becomes source 'user' and no re-seed touches it again. `key` is a symbol
  * (VTI, VEQT) or `id:<security id>` for a security with no ticker.
  */
+const SECURITY_PATCH_KEYS = ['assetClass', 'region', 'expenseRatio', 'lookThrough', 'employerStock', 'weights'];
+
 export function updateSecurity(key, patch = {}) {
+  if (patch == null || typeof patch !== 'object' || Array.isArray(patch)) throw badRequest('Send an object.');
+  for (const f of Object.keys(patch)) {
+    if (!SECURITY_PATCH_KEYS.includes(f)) throw badRequest(`Unknown security field "${f}".`);
+  }
   const k = String(key || '').trim();
   if (!k) throw badRequest('Say which security.');
   const isId = k.startsWith('id:');
   const normKey = isId ? k : symbolOf(k);
-  if (!normKey) throw badRequest('Say which security.');
+  if (!normKey || (!isId && !/^[A-Z0-9-]+$/.test(normKey))) throw badRequest('Say which security.');
   const sec = isId
     ? db.prepare('SELECT id AS security_id, ticker, name, type, currency FROM securities WHERE id = ?').get(k.slice(3))
-    : db.prepare(`SELECT id AS security_id, ticker, name, type, currency FROM securities WHERE UPPER(ticker) = ? OR UPPER(ticker) LIKE ? ORDER BY ticker = ? DESC LIMIT 1`)
-      .get(normKey, `${normKey}.%`, normKey);
+    : db.prepare(`SELECT id AS security_id, ticker, name, type, currency FROM securities WHERE UPPER(ticker) = ? OR UPPER(ticker) LIKE ? ESCAPE '\\' ORDER BY ticker = ? DESC LIMIT 1`)
+      .get(normKey, `${normKey.replace(/[\\%_]/g, '\\$&')}.%`, normKey);
   const master = loadMaster();
   if (!sec && !master.has(normKey) && !hasKey(SEEDS, normKey)) throw notFound('FinStore has never seen that security.');
   const current = master.get(normKey) || { key: normKey, ...defaultFor(sec || { ticker: isId ? null : normKey }) };
@@ -463,7 +470,10 @@ export function updateSecurity(key, patch = {}) {
     }
     next.look_through = patch.lookThrough || null;
   }
-  if (patch.employerStock !== undefined) next.employer_stock = patch.employerStock ? 1 : 0;
+  if (patch.employerStock !== undefined) {
+    if (typeof patch.employerStock !== 'boolean') throw badRequest('employerStock must be true or false.');
+    next.employer_stock = patch.employerStock ? 1 : 0;
+  }
   if (patch.weights !== undefined) next.weights = cleanWeights(patch.weights);
   // A class change makes seeded words about the old class untrue.
   if (patch.assetClass !== undefined && patch.assetClass !== current.asset_class && patch.weights === undefined) {

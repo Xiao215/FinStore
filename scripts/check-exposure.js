@@ -11,6 +11,7 @@
 //     socket change answers health checks only;
 //   - the public address isn't served from the socket;
 //   - `tailscale serve status` can't be read at all (unknown is not safe).
+import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
@@ -36,12 +37,22 @@ export function exposureProblems(status, { publicUrl, socket, apiPort = 4700 }) 
       if (to === 'tcp') problems.push(`${hostport}${mount} forwards to 127.0.0.1:${apiPort}, which only answers health checks now — run scripts/pi-setup.sh`);
     }
   }
+  for (const [port, conf] of Object.entries(status?.TCP || {})) {
+    const to = pointsAtUs(conf?.TCPForward);
+    if (to === 'tcp') problems.push(`TCP port ${port} forwards to 127.0.0.1:${apiPort}, which only answers health checks now — run scripts/pi-setup.sh`);
+  }
   const ours = web[Object.keys(web).find((k) => k.toLowerCase() === want)]?.Handlers?.['/']?.Proxy;
   if (ours !== `unix:${socket}`) problems.push(`${want} is not served from ${socket} (found ${ours || 'nothing'}) — run scripts/pi-setup.sh`);
   return problems;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+const isMain = () => {
+  if (!process.argv[1]) return false;
+  try { return import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href; }
+  catch { return import.meta.url === pathToFileURL(process.argv[1]).href; }
+};
+
+if (isMain()) {
   const [publicUrl, socket, apiPort = '4700'] = process.argv.slice(2);
   if (!publicUrl || !socket) {
     console.error('Usage: node scripts/check-exposure.js <public-url> <socket-path> [api-port]');

@@ -61,12 +61,13 @@ function inferCountries(currencies) {
 
 // Interest charged on a card in the last six months says a balance was carried.
 function inferPaysCardsInFull() {
-  const cards = db.prepare(`SELECT COUNT(*) AS n FROM accounts WHERE type = 'credit' AND closed_at IS NULL`).get().n;
+  const cards = db.prepare(`SELECT COUNT(*) AS n FROM accounts WHERE type = 'credit' AND closed_at IS NULL AND include_in_net_worth != 0`).get().n;
   if (!cards) return true;
   const since = addDays(today(), -INTEREST_LOOKBACK_DAYS);
   const charged = db.prepare(`
     SELECT 1 FROM transactions t JOIN accounts a ON a.id = t.account_id
-    WHERE a.type = 'credit' AND t.date >= ? AND t.amount > 0
+    WHERE a.type = 'credit' AND a.closed_at IS NULL AND a.include_in_net_worth != 0
+      AND t.pending = 0 AND t.excluded = 0 AND t.date >= ? AND t.amount > 0
       AND (t.category_detail = 'BANK_FEES_INTEREST_CHARGE' OR lower(t.name) LIKE '%interest charge%'
         OR lower(t.name) LIKE '%purchase interest%' OR lower(t.name) LIKE '%interest charged%')
     LIMIT 1`).get(since);

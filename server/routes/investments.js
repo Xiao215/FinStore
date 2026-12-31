@@ -48,8 +48,10 @@ function withInvestedBaseline(history, accountIds) {
     }
   }
   let cum = fromZero ? 0 : history[0].value;
+  const flowDates = [...byDate.keys()].sort();
+  let fi = 0;
   return history.map((h) => {
-    if (byDate.has(h.date)) cum += byDate.get(h.date);
+    while (fi < flowDates.length && flowDates[fi] <= h.date) cum += byDate.get(flowDates[fi++]);
     return { ...h, invested: Math.round(cum * 100) / 100 };
   });
 }
@@ -94,7 +96,7 @@ function periodChanges(history, accountIds = []) {
 
   return {
     d1: mk(ago(1)), w1: mk(ago(7)), m1: mk(ago(30)), m3: mk(ago(90)),
-    ytd: mk(atOrBefore(`${last.date.slice(0, 4)}-01-01`)),
+    ytd: mk(atOrBefore(`${Number(last.date.slice(0, 4)) - 1}-12-31`)),
     all: allChange,
     annualized, trackedDays,
   };

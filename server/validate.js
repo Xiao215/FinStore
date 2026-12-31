@@ -34,6 +34,34 @@ const RESERVED = new Set(['__proto__', 'constructor', 'prototype']);
 export const isReservedKey = (k) => RESERVED.has(String(k));
 
 /**
+ * Parse a strict positive integer ID from route params or body.
+ */
+export function parsePositiveInt(raw, label = 'id') {
+  if (typeof raw === 'number') {
+    if (Number.isSafeInteger(raw) && raw > 0) return raw;
+    throw badRequest(`Invalid ${label}.`);
+  }
+  if (typeof raw === 'string' && /^[1-9]\d*$/.test(raw.trim())) {
+    const n = Number(raw.trim());
+    if (Number.isSafeInteger(n)) return n;
+  }
+  throw badRequest(`Invalid ${label}.`);
+}
+
+/**
+ * Strict finite number parser: rejects booleans, arrays, objects, and blank
+ * strings (unlike raw `Number(v)` where `Number([]) === 0` and `Number(true) === 1`).
+ */
+export function strictNumber(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : NaN;
+  if (typeof v === 'string' && v.trim() !== '') {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : NaN;
+  }
+  return NaN;
+}
+
+/**
  * A currency from a request: three capital letters, or `fallback()` when the
  * request names none. A repeated parameter (an array), a lowercase code or
  * anything else is refused rather than passed on to a query.

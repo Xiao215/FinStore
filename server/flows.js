@@ -65,8 +65,9 @@ const near = (a, b) => Math.abs(a + b) <= Math.max(0.01, 0.001 * Math.abs(a));
  */
 export function moneyIn(r) {
   const amount = Number(r.amount) || 0;
-  if (r.type === 'buy' && r.flow === 'contribution') return amount;
-  if (r.type === 'transfer' || r.flow === 'in_kind') return valueIn(r);
+  const type = (r.type || '').toLowerCase();
+  if (type === 'buy' && r.flow === 'contribution') return amount;
+  if (type === 'transfer' || r.flow === 'in_kind') return valueIn(r);
   return -amount;
 }
 
@@ -144,9 +145,9 @@ export function decideFlows(rows, { distrusted = new Set() } = {}) {
   // A paycheck the feed reports both as cash and as the fund purchase is one
   // contribution: the purchase is what the cash bought.
   for (const day of byAccountDay.values()) {
-    const cashIn = day.some((r) => r.type === 'cash' && flow.get(r.id) === 'contribution');
+    const cashIn = day.some((r) => (r.type || '').toLowerCase() === 'cash' && flow.get(r.id) === 'contribution');
     if (!cashIn) continue;
-    for (const r of day) if (r.type === 'buy' && flow.get(r.id) === 'contribution') flow.set(r.id, 'trade');
+    for (const r of day) if ((r.type || '').toLowerCase() === 'buy' && flow.get(r.id) === 'contribution') flow.set(r.id, 'trade');
   }
 
   // Equal and opposite transfer legs in one account on one day are a move inside
@@ -287,14 +288,25 @@ export function flowRows(accountId, { flows = FLOWS, from = null, to = null } = 
  * while one arriving from another account doesn't cancel and is money in here
  * (and out there, so a portfolio holding both nets to zero).
  */
-export function externalFlows(accountId) {
+function toAccountCurrency(accountId) {
   const acctCurrency = db.prepare('SELECT currency FROM accounts WHERE id = ?').get(accountId)?.currency || null;
-  const toAcctCurrency = (r) => {
+  return (r) => {
     if (!r.moneyIn) return 0;
     if (!acctCurrency || !r.currency || r.currency === acctCurrency) return r.moneyIn;
     const fx = rateOn(r.currency, acctCurrency, r.date)?.rate;
     return fx ? r.moneyIn * fx : r.moneyIn;
   };
+}
+
+export function incomeFlows(accountId) {
+  const convert = toAccountCurrency(accountId);
+  return flowRows(accountId, { flows: ['income'] })
+    .map((r) => ({ date: r.date, amount: convert(r) }))
+    .filter((f) => f.amount !== 0);
+}
+
+export function externalFlows(accountId) {
+  const toAcctCurrency = toAccountCurrency(accountId);
   const out = [];
   const netted = new Map();
   for (const r of flowRows(accountId, { flows: ['contribution', 'withdrawal', 'in_kind', 'rollover_conversion'] })) {

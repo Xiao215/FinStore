@@ -808,6 +808,11 @@ function readRows(file, m, { dateOrder, decimalComma, accountValue, currency, al
       if (raw == null && cell) { out.unreadable.push({ line: r.line, reason: `couldn’t read the amount “${cell.slice(0, 20)}”` }); continue; }
       if (raw != null && out.mode === 'direction') {
         const dir = directionOf(cellOf(r, m.direction));
+        if (!dir) {
+          const label = cellOf(r, m.direction);
+          out.unreadable.push({ line: r.line, reason: label ? `couldn’t tell whether “${label.slice(0, 24)}” is money in or out` : 'no direction' });
+          continue;
+        }
         raw = Math.abs(raw) * (dir === 'in' ? -1 : 1);
       }
     } else {
@@ -1115,17 +1120,18 @@ export function guessSign(rows, mode, format = {}) {
   if (share >= 0.6) vote('flip', 2, `${neg} of ${rows.length} rows are negative, and most rows in a statement are spending`);
   else if (share <= 0.4) vote('keep', 2, `${rows.length - neg} of ${rows.length} rows are positive, and most rows in a statement are spending`);
 
-  const income = rows.filter((r) => expectedDirection(r.name) === 'in');
+  const income = rows.filter((r) => expectedDirection(r.name) === 'in' && r.raw !== 0);
   if (income.length) {
     const pos = income.filter((r) => r.raw > 0).length;
-    const negs = income.length - pos;
+    const negs = income.filter((r) => r.raw < 0).length;
     if (pos > negs) vote('flip', 3, `deposits like “${short(income.find((r) => r.raw > 0).name)}” are positive`);
     else if (negs > pos) vote('keep', 3, `deposits like “${short(income.find((r) => r.raw < 0).name)}” are negative`);
   }
   // Investment activity: a buy or a fee is money leaving the account's cash, a
   // sale, a dividend or a contribution money arriving. Only rows whose
   // activity says so by itself count — a bare "transfer" is read from its sign.
-  const acts = rows.filter((r) => r.activity != null).map((r) => {
+  // Unit-only rows with $0 cash carry no sign signal and are excluded.
+  const acts = rows.filter((r) => r.activity != null && r.raw !== 0).map((r) => {
     const a = investmentType(r, 1);
     const b = investmentType(r, -1);
     if (a.type !== b.type || a.subtype !== b.subtype) return null;
@@ -1135,17 +1141,17 @@ export function guessSign(rows, mode, format = {}) {
   }).filter(Boolean);
   if (acts.length) {
     const flips = acts.filter(({ r, dir }) => (dir === 'out' ? r.raw < 0 : r.raw > 0));
-    const keeps = acts.length - flips.length;
-    if (flips.length > keeps) vote('flip', 3, `${flips[0].dir === 'out' ? 'buys' : 'dividends and sales'} like “${short(flips[0].r.name)}” are ${flips[0].dir === 'out' ? 'negative' : 'positive'}`);
-    else if (keeps > flips.length) {
-      const k = acts.find(({ r, dir }) => (dir === 'out' ? r.raw > 0 : r.raw < 0));
+    const keeps = acts.filter(({ r, dir }) => (dir === 'out' ? r.raw > 0 : r.raw < 0));
+    if (flips.length > keeps.length) vote('flip', 3, `${flips[0].dir === 'out' ? 'buys' : 'dividends and sales'} like “${short(flips[0].r.name)}” are ${flips[0].dir === 'out' ? 'negative' : 'positive'}`);
+    else if (keeps.length > flips.length) {
+      const k = keeps[0];
       vote('keep', 3, `${k.dir === 'out' ? 'buys' : 'dividends and sales'} like “${short(k.r.name)}” are ${k.dir === 'out' ? 'positive' : 'negative'}`);
     }
   }
-  const spend = rows.filter((r) => expectedDirection(r.name) === 'out');
+  const spend = rows.filter((r) => expectedDirection(r.name) === 'out' && r.raw !== 0);
   if (spend.length >= 2) {
     const negs = spend.filter((r) => r.raw < 0).length;
-    const pos = spend.length - negs;
+    const pos = spend.filter((r) => r.raw > 0).length;
     if (negs > pos * 2) vote('flip', 2, `purchases like “${short(spend.find((r) => r.raw < 0).name)}” are negative`);
     else if (pos > negs * 2) vote('keep', 2, `purchases like “${short(spend.find((r) => r.raw > 0).name)}” are positive`);
   }
@@ -1569,7 +1575,11 @@ function refreshManualBalance(accountId) {
 
 // Past balances reconstructed from transactions (sync.js) depend on which
 // transactions exist, so they're redrawn whenever an import adds or removes some.
+// Only depository and credit accounts are backfilled from bank transactions;
+// investment accounts have their own reconstruction and must not be wiped here.
 function redrawReconstructed(accountId) {
+  const acct = db.prepare('SELECT type FROM accounts WHERE id = ?').get(accountId);
+  if (!acct || (acct.type !== 'depository' && acct.type !== 'credit')) return;
   db.prepare(`DELETE FROM balance_snapshots WHERE account_id = ? AND source = 'reconstructed'`).run(accountId);
   backfillBalanceHistory({ accountIds: [accountId] });
 }
@@ -1617,10 +1627,53 @@ function plan(rows, accountId, flipSign, { investments = false } = {}) {
     : existing.map((t) => [t.id, t]));
   const claimed = new Set();
 
-  // Exact: this very row was imported before.
+  // Exact: this very row was imported before. If a same-day charge and refund
+  // share an unsigned key (e.g. +50 and -50 at the same merchant), match the
+  // same-sign row against the existing id and give the opposite-sign row the
+  // next free occurrence id so neither drops the other.
+  const byUnsigned = new Map();
   for (const r of items) {
+    const k = `${r.date}|${Math.abs(r.amount).toFixed(2)}|${compact(r.name)}`;
+    if (!byUnsigned.has(k)) byUnsigned.set(k, []);
+    byUnsigned.get(k).push(r);
+  }
+  for (const group of byUnsigned.values()) {
+    const signs = new Set(group.map((r) => Math.sign(r.amount)));
+    if (signs.size < 2) continue;
+    const hits = group
+      .map((r) => exact.get(investments ? r.hash : r.id))
+      .filter((h) => h && !claimed.has(h.id));
+    if (!hits.length) continue;
+    // Re-index occurrences within this mixed-sign group: assign existing hits
+    // to matching-sign items first, then fresh occurrence ids to the rest.
+    const takenOcc = new Set();
+    const matchedItems = new Set();
+    for (const h of hits) {
+      const m = group.find((r) => !matchedItems.has(r) && Math.sign(r.amount) === Math.sign(h.amount));
+      if (!m) continue;
+      matchedItems.add(m);
+      m.id = investments ? m.id : h.id;
+      m.hash = investments ? invHash(h.id) : h.id.slice(4);
+      m.skip = 'already_imported';
+      claimed.add(h.id);
+      takenOcc.add(h.id);
+    }
+    let nextOcc = group.length;
+    for (const r of group) {
+      if (matchedItems.has(r)) continue;
+      let candidate = r.id;
+      while (exact.has(investments ? candidate.slice(4) : candidate) || takenOcc.has(candidate)) {
+        candidate = transactionId(accountId, r.date, r.amount, r.name, nextOcc++);
+      }
+      r.id = candidate;
+      r.hash = candidate.slice(4);
+      takenOcc.add(candidate);
+    }
+  }
+  for (const r of items) {
+    if (r.skip) continue;
     const hit = exact.get(investments ? r.hash : r.id);
-    if (hit) { r.skip = 'already_imported'; claimed.add(hit.id); }
+    if (hit && !claimed.has(hit.id)) { r.skip = 'already_imported'; claimed.add(hit.id); }
   }
   // Near: the same money on (almost) the same day under a similar name, from the
   // bank feed or from another import — where both sides cover the day. A
@@ -1657,7 +1710,7 @@ const insertInvTx = () => db.prepare(`
  * ticker is keyed on its name. Cash is the account currency's CUR: security,
  * the same one a feed uses.
  */
-function securityFor({ symbol, name, price, cash }, currency) {
+function securityFor({ symbol, name, price, cash }, currency, { distinctCurrency = false } = {}) {
   if (cash) {
     const id = `CUR:${currency}`;
     db.prepare(`INSERT OR IGNORE INTO securities (id, ticker, name, type, close_price, currency) VALUES (?, NULL, ?, 'cash', 1, ?)`)
@@ -1670,14 +1723,16 @@ function securityFor({ symbol, name, price, cash }, currency) {
     const any = db.prepare(`SELECT id, currency FROM securities WHERE UPPER(ticker) = ? ORDER BY id LIMIT 1`).get(symbol);
     // Reuse a non-CSV security when the symbol only exists in one currency (e.g. a
     // US ETF listed in a EUR statement), but keep separate IDs when a CSV imports
-    // the same interlisted ticker in both CAD and USD.
-    if (any && !String(any.id).startsWith('csv:')) return any.id;
-    const id = any ? `csv:${symbol}:${currency}` : `csv:${symbol}`;
+    // the same interlisted ticker in both CAD and USD (or the same account holds
+    // both currencies, since holdings PRIMARY KEY is (account_id, security_id)).
+    if (any && !distinctCurrency && !String(any.id).startsWith('csv:')) return any.id;
+    const id = any || distinctCurrency ? `csv:${symbol}:${currency}` : `csv:${symbol}`;
     db.prepare(`INSERT OR IGNORE INTO securities (id, ticker, name, type, close_price, currency) VALUES (?, ?, ?, NULL, ?, ?)`)
       .run(id, symbol, name || symbol, price ?? null, currency);
     return id;
   }
-  const id = `csv:name:${compact(name).slice(0, 48)}`;
+  const base = `csv:name:${compact(name).slice(0, 48)}`;
+  const id = distinctCurrency ? `${base}:${currency}` : base;
   db.prepare(`INSERT OR IGNORE INTO securities (id, ticker, name, type, close_price, currency) VALUES (?, NULL, ?, NULL, ?, ?)`)
     .run(id, name, price ?? null, currency);
   return id;
@@ -1994,11 +2049,20 @@ function importHoldings(it, { filename, accountId, newAccount, asOf, dryRun }) {
       valuation: db.prepare('SELECT balance, source, is_valuation FROM balance_snapshots WHERE account_id = ? AND date = ?').get(account.id, date) || null,
     };
     // One line per security: a list that names a fund twice (two lots) is one
-    // holding of their sum.
+    // holding of their sum. Detect same symbol/name in multiple currencies so
+    // each gets a distinct security_id (holdings PK is (account_id, security_id)).
+    const currenciesByName = new Map();
+    for (const h of rows.ok) {
+      const cur = h.currency || currency;
+      const k = h.cash ? `cash:${cur}` : h.symbol ? `sym:${h.symbol}` : `name:${compact(h.name).slice(0, 48)}`;
+      if (!currenciesByName.has(k)) currenciesByName.set(k, new Set());
+      currenciesByName.get(k).add(cur);
+    }
     const merged = new Map();
     for (const h of rows.ok) {
       const cur = h.currency || currency;
-      const id = securityFor(h, cur);
+      const k = h.cash ? `cash:${cur}` : h.symbol ? `sym:${h.symbol}` : `name:${compact(h.name).slice(0, 48)}`;
+      const id = securityFor(h, cur, { distinctCurrency: currenciesByName.get(k).size > 1 });
       const key = `${id}|${cur}`;
       const m = merged.get(key) || { id, quantity: 0, value: 0, cost: null, currency: cur, anyQty: false };
       if (h.quantity != null) { m.quantity += h.quantity; m.anyQty = true; }

@@ -212,7 +212,7 @@ export function deleteCategory(key, { reapply } = {}) {
       } else {
         db.prepare('UPDATE category_rules SET category = NULL WHERE category = ?').run(c.key);
         db.prepare('DELETE FROM category_rules WHERE category IS NULL AND set_kind IS NULL AND set_name IS NULL').run();
-        db.prepare(`UPDATE transactions SET category = 'OTHER', subcategory = NULL WHERE category = ? AND category_source IS NULL`).run(c.key);
+        db.prepare(`UPDATE transactions SET category = 'OTHER', subcategory = NULL WHERE category = ? AND (category_source IS NULL OR category_source = 'reversal')`).run(c.key);
         // Where a rule's undo would put the row back: not a category that's gone.
         db.prepare(`UPDATE transactions SET category_original = 'OTHER' WHERE category_original = ?`).run(c.key);
         db.prepare('UPDATE transactions SET subcategory = NULL WHERE subcategory = ?').run(c.key);

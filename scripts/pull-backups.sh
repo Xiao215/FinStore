@@ -57,7 +57,9 @@ bad=0
 while read -r f; do
   [[ -n "$f" ]] || continue
   if grep -qxF "$f" "$LEDGER"; then continue; fi
-  if [[ "$(sqlite3 -readonly "$DEST/$f" 'PRAGMA quick_check;' 2>&1 | head -1)" == "ok" ]]; then
+  if [[ -s "$DEST/$f" ]] \
+    && [[ "$(sqlite3 -batch -noheader -list -init /dev/null -readonly "$DEST/$f" 'PRAGMA quick_check;' 2>&1 | head -1)" == "ok" ]] \
+    && [[ "$(sqlite3 -batch -noheader -list -init /dev/null -readonly "$DEST/$f" "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='items';" 2>&1 | head -1)" == "1" ]]; then
     echo "$f" >> "$LEDGER"
   else
     mv -f "$DEST/$f" "$DEST/damaged/$f"
@@ -80,7 +82,7 @@ done
 newest="$({ ls -1 "$DEST" | grep -E '^finstore-production-[0-9]{8}-[0-9]{6}-(nightly|deploy|manual)\.db$' || true; } | sort -t- -k3,4 -r | head -1)"
 if [[ -n "$newest" && "$bad" == 0 ]]; then
   # Written as the service user, into its own directory, owner-only.
-  printf '%s\n' "$newest" | $SSH "$HOST" "sudo -n -u finstore sh -c 'umask 077; cat > $REMOTE/backups/.offsite && chmod 600 $REMOTE/backups/.offsite'" \
+  printf '%s\n' "$newest" | $SSH "$HOST" "sudo -n -u finstore sh -c 'umask 077; cat > $REMOTE/backups/.offsite.tmp && chmod 600 $REMOTE/backups/.offsite.tmp && mv -f $REMOTE/backups/.offsite.tmp $REMOTE/backups/.offsite'" \
     || log "couldn't tell $HOST about this pull"
 fi
 log "newest copy to rebuild from: ${newest:-none}"

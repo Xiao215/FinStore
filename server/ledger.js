@@ -205,8 +205,11 @@ export function deleteManualTransaction(id) {
   if (!String(id).startsWith('manual-')) throw badRequest('Only transactions added by hand can be deleted; leave a bank row out instead.');
   const t = getTx(id);
   if (t.split_of) throw badRequest('This is part of a split; remove the split instead.');
-  db.prepare('DELETE FROM transactions WHERE id = ?').run(id);
-  applyAllRules();
+  db.transaction(() => {
+    db.prepare(`DELETE FROM category_rules WHERE match_type = 'transaction' AND pattern = ?`).run(id);
+    db.prepare('DELETE FROM transactions WHERE id = ?').run(id);
+    applyAllRules();
+  })();
   return { ok: true };
 }
 
@@ -217,7 +220,8 @@ export function reviewQueue({ limit = 100 } = {}) {
   const since = db.prepare(`SELECT date(?, '-${REVIEW_DAYS} days') AS d`).get(today()).d;
   const rows = db.prepare(`
     SELECT t.*, COALESCE(t.display_name, t.merchant, t.name) AS label, a.name AS account_name,
-           COALESCE(a.alias, a.name) AS account_label, i.institution_name
+           COALESCE(a.alias, a.name) AS account_label, i.institution_name,
+           EXISTS (SELECT 1 FROM transactions c WHERE c.split_of = t.id) AS has_parts
     FROM transactions t JOIN accounts a ON a.id = t.account_id JOIN items i ON i.id = a.item_id
     WHERE t.review_reason IS NOT NULL AND t.date >= ? AND t.pending = 0
       AND (t.excluded = 0 OR t.review_reason = 'split_mismatch')
@@ -244,18 +248,24 @@ export function updateAccountMeta(id, { alias, role, include_in_net_worth } = {}
   if (include_in_net_worth !== undefined && typeof include_in_net_worth !== 'boolean') {
     throw badRequest('include_in_net_worth must be true or false.');
   }
-  if (alias !== undefined) {
-    if (alias !== null && (typeof alias !== 'string' || alias.length > 60)) throw badRequest('A nickname is at most 60 characters.');
-    db.prepare('UPDATE accounts SET alias = ? WHERE id = ?').run(alias?.trim() || null, id);
+  if (alias !== undefined && alias !== null && (typeof alias !== 'string' || alias.length > 60)) {
+    throw badRequest('A nickname is at most 60 characters.');
   }
-  if (role !== undefined) {
-    if (role === 'auto' || role === null) db.prepare(`UPDATE accounts SET role_source = 'auto' WHERE id = ?`).run(id);
-    else if (!ROLES.includes(role)) throw badRequest(`Unknown role "${role}".`);
-    else db.prepare(`UPDATE accounts SET role = ?, role_source = 'user' WHERE id = ?`).run(role, id);
-    applyAllRules(); // a role decides how transfers to and from the account pair
+  if (role !== undefined && role !== 'auto' && role !== null && !ROLES.includes(role)) {
+    throw badRequest(`Unknown role "${role}".`);
   }
-  if (include_in_net_worth !== undefined) {
-    db.prepare('UPDATE accounts SET include_in_net_worth = ? WHERE id = ?').run(include_in_net_worth ? 1 : 0, id);
-  }
+  db.transaction(() => {
+    if (alias !== undefined) {
+      db.prepare('UPDATE accounts SET alias = ? WHERE id = ?').run(alias?.trim() || null, id);
+    }
+    if (role !== undefined) {
+      if (role === 'auto' || role === null) db.prepare(`UPDATE accounts SET role_source = 'auto' WHERE id = ?`).run(id);
+      else db.prepare(`UPDATE accounts SET role = ?, role_source = 'user' WHERE id = ?`).run(role, id);
+      applyAllRules(); // a role decides how transfers to and from the account pair
+    }
+    if (include_in_net_worth !== undefined) {
+      db.prepare('UPDATE accounts SET include_in_net_worth = ? WHERE id = ?').run(include_in_net_worth ? 1 : 0, id);
+    }
+  })();
   return db.prepare('SELECT id, name, alias, role, role_source, include_in_net_worth FROM accounts WHERE id = ?').get(id);
 }

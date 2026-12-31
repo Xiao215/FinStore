@@ -29,7 +29,7 @@ const router = express.Router();
 // ---------- first-run setup ----------
 router.post('/api/setup', wrap(async (req, res) => {
   const { client_id, secret, env } = req.body || {};
-  if (!client_id || !secret || !['sandbox', 'production'].includes(env)) {
+  if (typeof client_id !== 'string' || !client_id.trim() || typeof secret !== 'string' || !secret.trim() || !['sandbox', 'production'].includes(env)) {
     return res.status(400).json({ error: 'client_id, secret and env (sandbox|production) are required.' });
   }
 

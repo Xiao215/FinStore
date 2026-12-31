@@ -12,6 +12,9 @@ export function initPlaid({ clientId, secret, env } = {}) {
     state = { client: null, mode: 'demo' };
     return state;
   }
+  if (!Object.hasOwn(PlaidEnvironments, plaidEnv)) {
+    throw new Error(`Unknown PLAID_ENV "${plaidEnv}". Use sandbox or production.`);
+  }
   state = {
     client: new PlaidApi(new Configuration({
       basePath: PlaidEnvironments[plaidEnv],

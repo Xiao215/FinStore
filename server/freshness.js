@@ -59,13 +59,18 @@ export function freshness({ asOf = localToday() } = {}) {
       itemId: i.id, institution: i.institution_name, status: i.status, detail: i.status_detail,
       lastSync: i.last_sync, nextRetryAt: i.next_retry_at,
     }));
-  // The headline: the oldest cash feed in any currency.
-  const overall = verdict(oldest(Object.values(byCurrency).map((v) => v.dataAsOf)));
-  const anyCash = Object.keys(byCurrency).length > 0;
+  // The headline: the oldest cash feed in any currency. If any currency has
+  // never synced (dataAsOf == null), surface that directly instead of pairing
+  // staleDays: 0 with stale: true.
+  const values = Object.values(byCurrency);
+  const anyNeverSynced = values.some((v) => v.dataAsOf == null);
+  const overall = anyNeverSynced
+    ? { dataAsOf: oldest(values.map((v) => v.dataAsOf)), staleDays: null, stale: true }
+    : verdict(oldest(values.map((v) => v.dataAsOf)));
+  const anyCash = values.length > 0;
   return {
     linked: true,
     ...(anyCash ? overall : { dataAsOf: null, staleDays: 0, stale: false }),
-    stale: Object.values(byCurrency).some((v) => v.stale),
     byCurrency,
     problems,
   };

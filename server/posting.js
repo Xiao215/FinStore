@@ -38,16 +38,22 @@ export function postingShifts(accountId, moves, readings = readingsOf(accountId)
   for (const m of moves) byDay.set(m.date, (byDay.get(m.date) || 0) + m.amount);
   const shifts = new Map();
   if (readings.length < 2) return shifts;
-  for (const [day, amount] of byDay) {
+  // Track remaining unattributed balance delta per reading index so two
+  // sequential delayed transfers cannot both claim the same day's jump.
+  const remaining = readings.map((r, k) => (k > 0 ? r.balance - readings[k - 1].balance : 0));
+  for (const [day, amount] of [...byDay.entries()].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))) {
     if (Math.abs(amount) < MIN_AMOUNT) continue;
     const last = addDays(day, LAG_DAYS);
     let i = readings.findIndex((r) => r.date >= day);
     if (i <= 0 || readings[i].date > last) continue; // nothing before it to measure from, or no reading in the window
-    const moved = (k) => readings[k].balance - readings[k - 1].balance;
-    if (Math.abs(moved(i)) >= MISSING * Math.abs(amount)) continue; // the first reading already shows something: as booked
+    if (Math.abs(remaining[i]) >= MISSING * Math.abs(amount)) continue; // the first reading already shows something: as booked
     for (i += 1; i < readings.length && readings[i].date <= last; i++) {
-      const d = moved(i);
-      if (Math.sign(d) === Math.sign(amount) && Math.abs(d) >= LANDS * Math.abs(amount)) { shifts.set(day, readings[i].date); break; }
+      const d = remaining[i];
+      if (Math.sign(d) === Math.sign(amount) && Math.abs(d) >= LANDS * Math.abs(amount)) {
+        shifts.set(day, readings[i].date);
+        remaining[i] -= amount;
+        break;
+      }
       if (Math.abs(d) >= MISSING * Math.abs(amount)) break; // something else moved it: don't guess
     }
   }

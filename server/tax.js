@@ -7,7 +7,7 @@ import { payeeHints, quirksFor, taxYearPatterns } from './quirks.js';
 import { badRequest } from './errors.js';
 import { ensureInvestmentFlows, moneyIn } from './flows.js';
 import { rateOn } from './fx.js';
-import { features } from './profile.js';
+import { features, getProfile } from './profile.js';
 import { COUNTRIES, hasKey } from './validate.js';
 import { symbolOf } from './securities.js';
 
@@ -437,8 +437,9 @@ function incomeSeen(country, from, to, accounts) {
     if (!kind) continue;
     // A payout booked on the cash line names its security only in the description.
     const onCash = r.security_type === 'cash' || /^CUR:/i.test(r.ticker || '');
+    const cleanDivName = (s) => String(s || '').replace(/^(?:cash\s+)?dividend(?:\s+received)?(?:\s+from)?\s+/i, '').trim() || s;
     const payee = kind === 'interest' ? `${a.name} interest`
-      : ((onCash ? null : r.ticker || r.security_name) || r.name || 'Unnamed security');
+      : ((onCash ? null : r.ticker || r.security_name) || cleanDivName(r.name) || 'Unnamed security');
     add(kind, payee, r.currency, -(r.amount || 0), { ...r, payee }, { source: 'investment', account: a.name, securityType: r.security_type });
   }
 
@@ -568,10 +569,12 @@ function repurchases(ledger, sell) {
     && (r.type === 'buy' || (r.type === 'transfer' && Number(r.quantity) > 0)));
 }
 
-function lossFlag(country, ledger, sell) {
-  const buys = repurchases(ledger, sell);
+function lossFlag(country, ledger, sell, pairedIn = null) {
+  const buys = repurchases(ledger, sell).filter((r) => !(pairedIn && pairedIn.has(r.id)));
   if (!buys.length) return null;
-  const after = buys.filter((b) => b.date >= sell.date);
+  // For US wash sales, a buy and complete sale of the same shares on the same
+  // day with zero remaining position is not a replacement purchase.
+  const after = buys.filter((b) => (country === 'US' ? b.date > sell.date : b.date >= sell.date));
   // A buy shortly BEFORE the sale may simply be the shares that were sold. It
   // only replaces them if something is still held afterwards — at the end of the
   // 30 days for the CRA's test, straight after the sale for the IRS's.
@@ -756,6 +759,9 @@ function fifoGains(ledger, year, from, to) {
         const from = pairOf.has(r.id) ? carried.get(pairOf.get(r.id).id) : null;
         if (from) lots.push(...from.map((p) => ({ ...p })));
         else lots.push({ date: null, qty: q, unit: null });
+        // Keep FIFO chronological order after an in-kind transfer brings older
+        // lots into this account; unknown-date opening lots stay first.
+        lots.sort((a, b) => (a.date == null ? -1 : b.date == null ? 1 : a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
         events.push({ date: r.date, kind: 'transfer in', account: r.account.name, quantity: q, amount: null });
         continue;
       }
@@ -953,7 +959,7 @@ function canadaDeductions(year, from, to, accounts, figures, asOf) {
   const v = figures.values;
   const out = [];
 
-  const gifts = byPayee(txRows(from, to, detailIs('GOVERNMENT_AND_NON_PROFIT', 'DONATIONS')));
+  const gifts = byPayee(txRows(from, to, `${detailIs('GOVERNMENT_AND_NON_PROFIT', 'DONATIONS')} AND ${spendFilter('t')}`));
   if (gifts.length) {
     const low = v.donationLowRate == null
       ? 'the lowest federal rate on the first $200 (FinStore doesn’t have that figure for this year — check the current one)'
@@ -970,7 +976,7 @@ function canadaDeductions(year, from, to, accounts, figures, asOf) {
     out.push(candidate('donations', 'Charitable donations', { groups: gifts, body }));
   }
 
-  const medical = byPayee(txRows(from, to, "t.category = 'MEDICAL'"));
+  const medical = byPayee(txRows(from, to, `t.category = 'MEDICAL' AND ${spendFilter('t')}`));
   if (medical.length) {
     const fixed = v.medicalFixed == null ? 'a fixed amount FinStore doesn’t have for this year (check the current figure)' : money(v.medicalFixed, 'CAD');
     const share = v.medicalPct == null ? 'a share of your net income' : `${pct(v.medicalPct)} of your net income`;
@@ -983,7 +989,7 @@ function canadaDeductions(year, from, to, accounts, figures, asOf) {
     }));
   }
 
-  const tuition = byPayee(txRows(from, to, detailIs('GENERAL_SERVICES', 'EDUCATION')));
+  const tuition = byPayee(txRows(from, to, `${detailIs('GENERAL_SERVICES', 'EDUCATION')} AND ${spendFilter('t')}`));
   if (tuition.length) {
     out.push(candidate('tuition', 'Tuition', {
       groups: tuition,
@@ -1062,9 +1068,9 @@ function usDeductions(year, from, to, accounts, figures, asOf) {
   const out = [];
   const usd = (g) => g.currency === 'USD';
 
-  const gifts = byPayee(txRows(from, to, detailIs('GOVERNMENT_AND_NON_PROFIT', 'DONATIONS')));
-  const medical = byPayee(txRows(from, to, "t.category = 'MEDICAL'"));
-  const salt = byPayee(txRows(from, to, detailIs('GOVERNMENT_AND_NON_PROFIT', 'TAX_PAYMENT')));
+  const gifts = byPayee(txRows(from, to, `${detailIs('GOVERNMENT_AND_NON_PROFIT', 'DONATIONS')} AND ${spendFilter('t')}`));
+  const medical = byPayee(txRows(from, to, `t.category = 'MEDICAL' AND ${spendFilter('t')}`));
+  const salt = byPayee(txRows(from, to, `${detailIs('GOVERNMENT_AND_NON_PROFIT', 'TAX_PAYMENT')} AND ${spendFilter('t')}`));
 
   if (gifts.length) {
     const body = ['Deductible only if you itemise, and only gifts to qualifying US charities, with a written acknowledgement for any single gift of $250 or more.'];
@@ -1092,7 +1098,7 @@ function usDeductions(year, from, to, accounts, figures, asOf) {
   // Itemising only helps if the total beats the standard deduction. FinStore can
   // bound the itemised total from above (every medical dollar counted, SALT at
   // its cap) and compare that — if even the ceiling is lower, the answer is clear.
-  const sumUsd = (gs) => round2(gs.filter(usd).reduce((s, g) => s + g.total, 0));
+  const sumUsd = (gs) => round2(Math.max(0, gs.filter(usd).reduce((s, g) => s + Math.max(0, g.total), 0)));
   const saltSeen = sumUsd(salt);
   const parts = {
     donations: sumUsd(gifts),
@@ -1101,15 +1107,19 @@ function usDeductions(year, from, to, accounts, figures, asOf) {
   };
   const ceiling = round2(parts.donations + parts.medical + parts.salt);
   const standard = { single: v.standardSingle ?? null, joint: v.standardJoint ?? null, head: v.standardHead ?? null };
+  const filing = getProfile().profile?.filingStatus;
+  const stdKey = filing === 'married_joint' ? 'joint' : filing === 'head_of_household' ? 'head' : 'single';
+  const stdLabel = stdKey === 'joint' ? 'married filing jointly' : stdKey === 'head' ? 'head of household' : 'a single filer';
+  const stdAmount = standard[stdKey];
   const seenMine = [];
   const itemised = {
     parts, ceiling, standard,
-    verdict: standard.single == null ? null : ceiling < standard.single ? 'standard' : 'compare',
-    text: standard.single == null
+    verdict: stdAmount == null ? null : ceiling < stdAmount ? 'standard' : 'compare',
+    text: stdAmount == null
       ? `FinStore doesn’t have the ${year} standard deduction. Enter it below to compare.`
-      : ceiling < standard.single
-        ? `Even counting every medical dollar, what FinStore saw comes to ${yours(seenMine, ceiling, 'USD')} — under the ${money(standard.single, 'USD')} standard deduction for a single filer. The standard deduction is very likely the better choice.`
-        : `What FinStore saw comes to as much as ${yours(seenMine, ceiling, 'USD')}, at or above the ${money(standard.single, 'USD')} standard deduction for a single filer. Worth comparing properly — the medical part only counts above the AGI floor.`,
+      : ceiling < stdAmount
+        ? `Even counting every medical dollar, what FinStore saw comes to ${yours(seenMine, ceiling, 'USD')} — under the ${money(stdAmount, 'USD')} standard deduction for ${stdLabel}. The standard deduction is very likely the better choice.`
+        : `What FinStore saw comes to as much as ${yours(seenMine, ceiling, 'USD')}, at or above the ${money(stdAmount, 'USD')} standard deduction for ${stdLabel}. Worth comparing properly — the medical part only counts above the AGI floor.`,
     mine: seenMine,
     note: [medical, gifts, salt].some((gs) => gs.some((g) => !usd(g))) ? 'Amounts in Canadian dollars aren’t in this comparison — convert them first.' : null,
   };
@@ -1126,7 +1136,7 @@ function usDeductions(year, from, to, accounts, figures, asOf) {
     }));
   }
 
-  const tuition = byPayee(txRows(from, to, detailIs('GENERAL_SERVICES', 'EDUCATION')));
+  const tuition = byPayee(txRows(from, to, `${detailIs('GENERAL_SERVICES', 'EDUCATION')} AND ${spendFilter('t')}`));
   if (tuition.length) {
     out.push(candidate('education', 'Education credits', {
       groups: tuition,
@@ -1189,11 +1199,11 @@ function cachedRate(year) {
   };
 }
 
-function peakBalances(accounts, from, to) {
+function peakBalances(accounts, from, to, asOf = today()) {
   const inYear = db.prepare('SELECT MAX(balance) AS peak FROM balance_snapshots WHERE account_id = ? AND date >= ? AND date <= ?');
   const prior = db.prepare('SELECT balance FROM balance_snapshots WHERE account_id = ? AND date <= ? ORDER BY date DESC LIMIT 1');
   const anySnap = db.prepare('SELECT 1 FROM balance_snapshots WHERE account_id = ? LIMIT 1');
-  const currentYear = today().slice(0, 4);
+  const currentYear = asOf.slice(0, 4);
   const targetYear = to.slice(0, 4);
   return accounts.map((a) => {
     const p = inYear.get(a.id, from, to)?.peak;
@@ -1208,13 +1218,14 @@ function peakBalances(accounts, from, to) {
   });
 }
 
-function foreignProperty(country, from, to, accounts) {
+function foreignProperty(country, from, to, accounts, asOf = today()) {
   const { rate, note: rateNote } = cachedRate(Number(from.slice(0, 4)));
+  const isCurrentYear = to.slice(0, 4) >= asOf.slice(0, 4);
   if (country === 'CA') {
     // US-dollar accounts that aren't retirement plans or HSAs, plus US-priced
     // shares sitting in Canadian non-registered accounts.
     const usdAccts = peakBalances(accounts.filter((a) => a.currency === 'USD' && !a.shelter
-      && (a.type === 'depository' || a.type === 'investment')), from, to);
+      && (a.type === 'depository' || a.type === 'investment')), from, to, asOf);
     const usdTotal = round2(usdAccts.reduce((s, a) => s + Math.max(0, a.peak || 0), 0));
     const cadTaxable = accounts.filter((a) => a.currency === 'CAD' && !a.shelter && a.type === 'investment' && !a.closed_at).map((a) => a.id);
     const usShareRows = cadTaxable.length ? db.prepare(`
@@ -1235,11 +1246,11 @@ function foreignProperty(country, from, to, accounts) {
     const hasUsShares = usSharesUsd > 0 || usSharesCad > 0;
     return {
       usd, cad, rate, rateNote, likely, usShares: usSharesInUsd,
-      text: `Your US-dollar accounts${hasUsShares ? ' and US-listed shares in Canadian non-registered accounts' : ''} peaked around ${yours(own, usd, 'USD')}${cad != null ? ` (≈ ${yours(own, cad, 'CAD')} at the latest rate FinStore has for the year)` : ''} this year. The T1135 is needed when the cost of foreign property is more than ${money(T1135_THRESHOLD_CAD, 'CAD')} at any time in the year — cost, not value, so this is a rough guide. Your US retirement accounts and HSA are left out; check whether yours count.`,
+      text: `Your US-dollar accounts${hasUsShares ? ` and US-listed shares in Canadian non-registered accounts${isCurrentYear ? '' : ' (using current holdings)'}` : ''} peaked around ${yours(own, usd, 'USD')}${cad != null ? ` (≈ ${yours(own, cad, 'CAD')} at the latest rate FinStore has for the year)` : ''} this year. The T1135 is needed when the cost of foreign property is more than ${money(T1135_THRESHOLD_CAD, 'CAD')} at any time in the year — cost, not value, so this is a rough guide. Your US retirement accounts and HSA are left out; check whether yours count.`,
       mine: own,
     };
   }
-  const cadAccts = peakBalances(accounts.filter((a) => a.currency === 'CAD' && (a.type === 'depository' || a.type === 'investment')), from, to);
+  const cadAccts = peakBalances(accounts.filter((a) => a.currency === 'CAD' && (a.type === 'depository' || a.type === 'investment')), from, to, asOf);
   const cad = round2(cadAccts.reduce((s, a) => s + Math.max(0, a.peak || 0), 0));
   // No rate: treat a Canadian dollar as a US dollar. That overstates, which is
   // the safe direction for a filing requirement.
@@ -1263,7 +1274,7 @@ function ticks() {
 export function setTick({ country, year, id, done }) {
   assertCountry(country);
   const y = Number(year);
-  if (!Number.isInteger(y)) throw badRequest('Year must be a four-digit year.');
+  if (!Number.isInteger(y) || y < 2000 || y > 2100) throw badRequest('Year must be a four-digit year.');
   if (!id || typeof id !== 'string' || id.length > 40) throw badRequest('Which item?');
   const all = ticks();
   const k = `${country}-${y}`;
@@ -1292,8 +1303,8 @@ function checklist(country, year, ctx) {
   if (country === 'CA') {
     add('noa', 'Last year’s notice of assessment', 'It carries your RRSP deduction limit and any carry-forwards — unused tuition, donations, losses.');
     if (of('employment', true).length) add('t4', 'T4 from each employer', `Pay arrived from ${names(of('employment', true))}. Employers must send it by the end of February.`);
-    const scholarship = db.prepare(`SELECT COUNT(*) AS n FROM transactions WHERE pending = 0 AND amount < 0 AND date >= ? AND date <= ?
-      AND (name LIKE '%scholarship%' OR name LIKE '%bursary%' OR name LIKE '%fellowship%' OR name LIKE '%award%')`).get(from, to).n;
+    const scholarship = txRows(from, to, incomeFilter('t'))
+      .filter((r) => SCHOLARSHIP.test(r.name || '') || SCHOLARSHIP.test(r.payee || '')).length;
     if (of('selfEmployment', true).length || scholarship) {
       add('t4a', 'T4A', scholarship
         ? 'Scholarships, fellowships and bursaries come on a T4A. For a full-time student they are usually tax-free, but they still go on the return.'
@@ -1394,7 +1405,7 @@ export function taxSummary({ country, year, asOf = today() } = {}) {
   const income = incomeSeen(c, from, to, accounts);
   const gains = gainsSeen(c, y, from, to, accounts, figures);
   const deductions = c === 'CA' ? canadaDeductions(y, from, to, accounts, figures, asOf) : usDeductions(y, from, to, accounts, figures, asOf);
-  const foreign = foreignProperty(c, from, to, accounts);
+  const foreign = foreignProperty(c, from, to, accounts, asOf);
   const feat = features();
   const list = checklist(c, y, { income, gains, deductions, foreign, accounts, from, to, showFbar: feat.fbar });
 

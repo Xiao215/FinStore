@@ -216,41 +216,45 @@ export async function syncItem(item) {
   // returns Plaid's cached balances — refreshed on the Transactions update cycle,
   // which is plenty for a once-a-day net-worth snapshot — and costs nothing.
   const { data: acctData } = await plaid.accountsGet({ access_token: token });
-  for (const a of acctData.accounts) {
-    upsertAccount.run({
-      item_id: item.id,
-      plaid_account_id: a.account_id,
-      name: a.name,
-      official_name: a.official_name,
-      mask: a.mask,
-      type: a.type,
-      subtype: a.subtype,
-      currency: currencyOf(a.balances, 'USD'),
-      balance_current: a.balances.current ?? null,
-      balance_available: a.balances.available,
-      credit_limit: a.balances.limit,
-    });
-  }
-  const idMap = accountIdMap(item.id);
-  for (const a of acctData.accounts) {
-    if (a.balances.current == null) continue;
-    snap.run(idMap.get(a.account_id).id, today(), a.balances.current);
-  }
-  // An account the institution no longer returns is closed (or was moved to a
-  // different login). Its history stays; from today it holds nothing, so it
-  // stops counting everywhere a balance is read without each reader having to
-  // know about closing. One that comes back is reopened by the upsert above,
-  // which writes its real balance again.
-  const returned = new Set(acctData.accounts.map((a) => a.account_id));
-  for (const [plaidId, a] of idMap) {
-    if (returned.has(plaidId)) {
-      db.prepare('UPDATE accounts SET closed_at = NULL WHERE id = ? AND closed_at IS NOT NULL').run(a.id);
-    } else if (acctData.accounts.length) {
-      const closed = db.prepare(`UPDATE accounts SET closed_at = ?, balance_current = 0, balance_available = NULL
-        WHERE id = ? AND closed_at IS NULL`).run(today(), a.id).changes;
-      if (closed) db.prepare(`INSERT OR REPLACE INTO balance_snapshots (account_id, date, balance, source) VALUES (?, ?, 0, 'closed')`).run(a.id, today());
+  db.transaction(() => {
+    for (const a of acctData.accounts) {
+      upsertAccount.run({
+        item_id: item.id,
+        plaid_account_id: a.account_id,
+        name: a.name,
+        official_name: a.official_name,
+        mask: a.mask,
+        type: a.type,
+        subtype: a.subtype,
+        currency: currencyOf(a.balances, 'USD'),
+        balance_current: a.balances.current ?? null,
+        balance_available: a.balances.available,
+        credit_limit: a.balances.limit,
+      });
     }
-  }
+    const idMap = accountIdMap(item.id);
+    for (const a of acctData.accounts) {
+      if (a.balances.current == null) continue;
+      const acct = idMap.get(a.account_id);
+      if (acct) snap.run(acct.id, today(), a.balances.current);
+    }
+    // An account the institution no longer returns is closed (or was moved to a
+    // different login). Its history stays; from today it holds nothing, so it
+    // stops counting everywhere a balance is read without each reader having to
+    // know about closing. One that comes back is reopened by the upsert above,
+    // which writes its real balance again.
+    const returned = new Set(acctData.accounts.map((a) => a.account_id));
+    for (const [plaidId, a] of idMap) {
+      if (returned.has(plaidId)) {
+        db.prepare('UPDATE accounts SET closed_at = NULL WHERE id = ? AND closed_at IS NOT NULL').run(a.id);
+      } else if (acctData.accounts.length) {
+        const closed = db.prepare(`UPDATE accounts SET closed_at = ?, balance_current = 0, balance_available = NULL
+          WHERE id = ? AND closed_at IS NULL`).run(today(), a.id).changes;
+        if (closed) db.prepare(`INSERT OR REPLACE INTO balance_snapshots (account_id, date, balance, source) VALUES (?, ?, 0, 'closed')`).run(a.id, today());
+      }
+    }
+  })();
+  const idMap = accountIdMap(item.id);
 
   // 2. Transactions (cursor-based sync)
   let cursor = item.tx_cursor || undefined;
@@ -361,7 +365,7 @@ export async function syncItem(item) {
       })();
     } catch (e) {
       const code = e?.response?.data?.error_code;
-      if (code && !['PRODUCTS_NOT_SUPPORTED', 'PRODUCT_NOT_READY', 'NO_INVESTMENT_ACCOUNTS', 'INVALID_PRODUCT'].includes(code)) throw e;
+      if (!code || !['PRODUCTS_NOT_SUPPORTED', 'PRODUCT_NOT_READY', 'NO_INVESTMENT_ACCOUNTS', 'INVALID_PRODUCT'].includes(code)) throw e;
     }
   }
 
@@ -386,19 +390,19 @@ export async function syncItem(item) {
         `INSERT OR REPLACE INTO securities (id, ticker, name, type, close_price, currency) VALUES (?, ?, ?, ?, ?, ?)`
       );
       let offset = 0, total = 1;
+      const bufferedSec = [];
+      const bufferedInvTx = [];
       while (offset < total) {
         const { data } = await plaid.investmentsTransactionsGet({
           access_token: token, start_date: start, end_date: end,
           options: { count: 500, offset },
         });
         total = data.total_investment_transactions;
-        for (const s of data.securities) {
-          upsertSec.run(s.security_id, s.ticker_symbol, s.name, s.type, s.close_price, currencyOf(s, 'USD'));
-        }
+        for (const s of data.securities) bufferedSec.push(s);
         for (const t of data.investment_transactions) {
           const acct = idMap.get(t.account_id);
           if (!acct) continue;
-          upsertInvTx.run({
+          bufferedInvTx.push({
             id: t.investment_transaction_id,
             account_id: acct.id,
             security_id: t.security_id,
@@ -416,10 +420,16 @@ export async function syncItem(item) {
         if (!data.investment_transactions.length) break;
         offset += data.investment_transactions.length;
       }
+      db.transaction(() => {
+        for (const s of bufferedSec) {
+          upsertSec.run(s.security_id, s.ticker_symbol, s.name, s.type, s.close_price, currencyOf(s, 'USD'));
+        }
+        for (const row of bufferedInvTx) upsertInvTx.run(row);
+      })();
       investmentsReady = true;
     } catch (e) {
       const code = e?.response?.data?.error_code;
-      if (code && !['PRODUCTS_NOT_SUPPORTED', 'PRODUCT_NOT_READY', 'NO_INVESTMENT_ACCOUNTS', 'INVALID_PRODUCT'].includes(code)) throw e;
+      if (!code || !['PRODUCTS_NOT_SUPPORTED', 'PRODUCT_NOT_READY', 'NO_INVESTMENT_ACCOUNTS', 'INVALID_PRODUCT'].includes(code)) throw e;
       investmentsReady = code !== 'PRODUCT_NOT_READY';
     }
   }

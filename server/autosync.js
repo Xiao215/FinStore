@@ -67,9 +67,9 @@ export function markSynced(summary) {
 let running = false;
 
 // Whether there is anything for a scheduled sync to do: keys, and at least one
-// linked institution (hand-added accounts have no token to sync with).
+// active linked institution (hand-added and disconnected items have nothing to sync).
 const hasLinkedItems = () => !isDemo()
-  && db.prepare('SELECT COUNT(*) AS n FROM items WHERE is_demo = 0 AND is_manual = 0').get().n > 0;
+  && db.prepare("SELECT COUNT(*) AS n FROM items WHERE is_demo = 0 AND is_manual = 0 AND access_token IS NOT NULL AND status != 'disconnected'").get().n > 0;
 
 const summarise = (r, auto) => {
   const errors = r.results.filter((x) => !x.ok);

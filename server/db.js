@@ -606,6 +606,26 @@ export const MIGRATIONS = [
     conn.exec(`UPDATE accounts SET apr_source = 'user' WHERE apr IS NOT NULL AND apr_source IS NULL`);
     conn.exec(`UPDATE accounts SET minimum_source = 'user' WHERE minimum_payment IS NOT NULL AND minimum_source IS NULL`);
   },
+  // 12. Performance index for fx_rates(currency, date) lookups and ai_log table
+  //     (previously ensured via DDL on every call in ai.js).
+  (conn) => {
+    conn.exec(`
+      CREATE INDEX IF NOT EXISTS idx_fx_currency_date ON fx_rates(currency, date);
+      CREATE TABLE IF NOT EXISTS ai_log (
+        id INTEGER PRIMARY KEY,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        feature TEXT NOT NULL,
+        model TEXT,
+        destination TEXT,
+        request TEXT NOT NULL,
+        response TEXT,
+        ok INTEGER NOT NULL,
+        ms INTEGER,
+        run_id TEXT
+      );
+    `);
+    addColumn(conn, 'ai_log', 'run_id TEXT');
+  },
 ];
 
 function open(mode, { onBeforeMigrate = null } = {}) {
@@ -613,29 +633,31 @@ function open(mode, { onBeforeMigrate = null } = {}) {
   const file = dbPath(mode);
   const existed = fs.existsSync(file);
   const conn = new Database(file);
-  conn.pragma('journal_mode = WAL');
-  conn.pragma('foreign_keys = ON');
-  const version = conn.pragma('user_version', { simple: true });
-  if (version > MIGRATIONS.length) {
-    conn.close();
-    throw new Error(`${file} was written by a newer FinStore (schema ${version}, this one knows ${MIGRATIONS.length}). Update FinStore before opening it.`);
-  }
-  if (version < MIGRATIONS.length) {
-    const hasData = existed && conn.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'items'`).get().n > 0;
-    // A copy of the file as it was, before anything changes it. A migration that
-    // goes wrong is then one restore away rather than a lost ledger.
-    if (hasData && onBeforeMigrate) onBeforeMigrate(conn, mode, version);
-    conn.exec(SCHEMA);
-    for (let v = version; v < MIGRATIONS.length; v++) {
-      conn.transaction(() => {
-        MIGRATIONS[v](conn);
-        conn.pragma(`user_version = ${v + 1}`);
-      })();
+  try {
+    conn.pragma('journal_mode = WAL');
+    conn.pragma('foreign_keys = ON');
+    const version = conn.pragma('user_version', { simple: true });
+    if (version > MIGRATIONS.length) {
+      throw new Error(`${file} was written by a newer FinStore (schema ${version}, this one knows ${MIGRATIONS.length}). Update FinStore before opening it.`);
     }
-  } else {
-    conn.exec(SCHEMA);
+    if (version < MIGRATIONS.length) {
+      const hasData = existed && conn.prepare(`SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'items'`).get().n > 0;
+      // A copy of the file as it was, before anything changes it. A migration that
+      // goes wrong is then one restore away rather than a lost ledger.
+      if (hasData && onBeforeMigrate) onBeforeMigrate(conn, mode, version);
+      conn.exec(SCHEMA);
+      for (let v = version; v < MIGRATIONS.length; v++) {
+        conn.transaction(() => {
+          MIGRATIONS[v](conn);
+          conn.pragma(`user_version = ${v + 1}`);
+        })();
+      }
+    }
+    return conn;
+  } catch (e) {
+    conn.close();
+    throw e;
   }
-  return conn;
 }
 
 // Boot into whichever environment the keys select; keyless boots the demo file.

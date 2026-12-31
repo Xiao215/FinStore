@@ -142,7 +142,7 @@ export function moneyFlow({ currency = primaryCurrency(), month = monthOf(today(
 
   // ---------- where it went ----------
   const spendRows = db.prepare(`
-    SELECT COALESCE(display_name, merchant, name) AS name, COALESCE(category, 'OTHER') AS category, amount
+    SELECT merchant_key, merchant, name, COALESCE(display_name, merchant, name) AS label, COALESCE(category, 'OTHER') AS category, amount
     FROM transactions
     WHERE currency = ? AND substr(date, 1, 7) = ? AND date <= ? AND ${SPEND_FILTER}`).all(currency, month, upTo);
 
@@ -151,12 +151,12 @@ export function moneyFlow({ currency = primaryCurrency(), month = monthOf(today(
   // repeating merchants were matched lets the page hedge instead of asserting.
   const streamKeys = new Set(detectStreams({ scope: 'spend', asOf })
     .filter((s) => s.currency === currency)
-    .map((s) => merchantKey(s.rawMerchant || s.merchant)));
+    .map((s) => s.merchantKey || merchantKey(s.rawMerchant || s.merchant)));
 
   const buckets = { committed: new Map(), everyday: new Map() };
   const matched = new Set();
   for (const r of spendRows) {
-    const key = merchantKey(r.name);
+    const key = r.merchant_key || merchantKey(r.merchant || r.name);
     const branch = key && streamKeys.has(key) ? 'committed' : 'everyday';
     if (branch === 'committed') matched.add(key);
     buckets[branch].set(r.category, round2((buckets[branch].get(r.category) || 0) + r.amount));

@@ -133,12 +133,13 @@ function snapshotContext(loadIds, countedIds, sign) {
     // (and brings the money with it), not receiving.
     const wasCounted = (o) => counted.has(o) && firstSeen.has(o) && firstSeen.get(o) < from;
     const lastNonZero = byAcct.get(id).filter((r) => r.date < date && r.balance !== 0).pop()?.date || '';
+    const isDebt = sign(id) < 0;
     const paired = db.prepare(`
       SELECT o.account_id AS other, t.amount FROM transactions t
       JOIN transactions o ON o.pair_id = t.pair_id AND o.id <> t.id
-      WHERE t.account_id = ? AND t.pair_id IS NOT NULL AND t.amount > 0 AND t.date > ? AND t.date <= ?`)
+      WHERE t.account_id = ? AND t.pair_id IS NOT NULL AND ${isDebt ? 't.amount < 0' : 't.amount > 0'} AND t.date >= ? AND t.date <= ?`)
       .all(id, lastNonZero, to);
-    const movedIn = paired.filter((p) => wasCounted(p.other)).reduce((sum, p) => sum + p.amount, 0);
+    const movedIn = paired.filter((p) => wasCounted(p.other)).reduce((sum, p) => sum + Math.abs(p.amount), 0);
     if (movedIn > 0 && near(movedIn, Math.abs(lastBal))) return 0;
     for (const o of byAcct.keys()) {
       if (o === id || !wasCounted(o)) continue;

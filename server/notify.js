@@ -41,7 +41,7 @@ export const CATEGORIES = [
   { key: 'low_balance', label: 'Low balance', hint: 'Cash projected to fall under your threshold' },
   { key: 'bill_due', label: 'Bills due tomorrow', hint: 'A scheduled payment over the amount you set' },
   { key: 'duplicate_charge', label: 'Duplicate charges', hint: 'The same amount from the same place twice in a few days' },
-  { key: 'bank_fees', label: 'Bank fees', hint: 'Fees charged in the last 90 days' },
+  { key: 'bank_fees', label: 'Bank fees', hint: 'Fees charged in the last 30 days' },
   { key: 'over_budget', label: 'Over budget', hint: 'A budget that is over, or on track to be' },
   { key: 'price_increase', label: 'Price increases', hint: 'A repeating charge that went up' },
   { key: 'deadlines', label: 'Contribution deadlines', hint: 'Room that runs out, and over-contributions' },
@@ -506,12 +506,14 @@ export function osText(row, { hideAmounts }) {
   return { title: clip(String(title || 'FinStore'), 120), body: clip(String(body || ''), 240) };
 }
 
-async function sendToOs(rows, settings, now) {
+async function sendToOs(rows, settings, now, sender = osSender) {
   const stamp = db.prepare('UPDATE notifications SET os_delivered_at = ?, os_queued = 0 WHERE id = ?');
+  let delivered = 0;
   for (const row of rows) {
     try {
-      await osSender(osText(row, settings));
+      await sender(osText(row, settings));
       stamp.run(now.toISOString(), row.id);
+      delivered++;
     } catch (e) {
       // A notification that failed to pop is still in the app; one failure is
       // not worth retrying into a loop of them.
@@ -519,6 +521,7 @@ async function sendToOs(rows, settings, now) {
       console.error(`[FinStore] OS notification failed: ${e.message}`);
     }
   }
+  return delivered;
 }
 
 // ---------- record + deliver ----------
@@ -537,7 +540,7 @@ const sortCandidates = (cs) => [...cs].sort((a, b) => ((RANK[b.severity] || 0) -
  * sitting there waiting to see it.
  */
 export async function recordAndDeliver(candidates, {
-  now = new Date(), settings = notificationSettings(), demo = isDemo(), auto = true, hosted = isHosted(),
+  now = new Date(), settings = notificationSettings(), demo = isDemo(), auto = true, hosted = isHosted(), sender = osSender,
 } = {}) {
   const fresh = sortCandidates(candidates).filter((c) => isMaterial(lastFingerprint(c.key), c));
   if (!fresh.length) return { created: [], os: 'none' };
@@ -559,7 +562,9 @@ export async function recordAndDeliver(candidates, {
     else if (auto && inQuietHours(now, settings.quietHours)) os = settings.quietHours.mode === 'queue' ? 'queued' : 'skipped';
     else os = 'now';
   }
-  const queueFlag = os === 'now' || os === 'queued' ? 1 : 0;
+  // Only rows held back by quiet hours enter the queue; rows delivered now are
+  // sent directly so a concurrent flushQueued tick cannot double-deliver them.
+  const queueFlag = os === 'queued' ? 1 : 0;
 
   const rows = db.transaction(() => {
     const out = [];
@@ -596,7 +601,7 @@ export async function recordAndDeliver(candidates, {
     return out;
   })();
 
-  if (os === 'now') await sendToOs(rows, settings, now);
+  if (os === 'now') await sendToOs(rows, settings, now, sender);
   return { created: rows, folded: folded.length, os };
 }
 
@@ -619,30 +624,44 @@ export async function notifyAfterSync({ now = new Date(), ...opts } = {}) {
 // What quiet hours held back, said once they end. Anything older than a day is
 // dropped rather than delivered: yesterday's news arriving at 8am is noise, and
 // it is still in the app. More than a handful at once becomes one line.
+let flushing = false;
 export async function flushQueued({ now = new Date(), settings = notificationSettings(), demo = isDemo(), hosted = isHosted() } = {}) {
-  if (hosted) {
-    // Anything queued before the move to a server stays in the app only.
-    db.prepare('UPDATE notifications SET os_queued = 0 WHERE os_queued = 1').run();
-    return 0;
-  }
-  if (!settings.channels.os || demo || inQuietHours(now, settings.quietHours)) return 0;
-  const cutoff = new Date(now.getTime() - 86_400_000).toISOString();
-  db.prepare('UPDATE notifications SET os_queued = 0 WHERE os_queued = 1 AND created_at < ?').run(cutoff);
-  const rows = db.prepare('SELECT * FROM notifications WHERE os_queued = 1 AND read_at IS NULL ORDER BY id').all();
-  db.prepare('UPDATE notifications SET os_queued = 0 WHERE os_queued = 1 AND read_at IS NOT NULL').run();
-  if (!rows.length) return 0;
-  if (rows.length <= CAP) {
-    await sendToOs(rows, settings, now);
-  } else {
-    try {
-      await osSender({ title: 'FinStore', body: `${rows.length} notifications came in overnight. Open FinStore to see them.` });
-    } catch (e) {
-      console.error(`[FinStore] OS notification failed: ${e.message}`);
+  if (flushing) return 0;
+  flushing = true;
+  try {
+    if (hosted) {
+      // Anything queued before the move to a server stays in the app only.
+      db.prepare('UPDATE notifications SET os_queued = 0 WHERE os_queued = 1').run();
+      return 0;
     }
-    const ids = rows.map((r) => r.id);
-    db.prepare(`UPDATE notifications SET os_queued = 0, os_delivered_at = ? WHERE id IN (${ids.map(() => '?').join(',')})`).run(now.toISOString(), ...ids);
+    if (!settings.channels.os || demo || inQuietHours(now, settings.quietHours)) return 0;
+    const cutoff = new Date(now.getTime() - 86_400_000).toISOString();
+    db.prepare('UPDATE notifications SET os_queued = 0 WHERE os_queued = 1 AND created_at < ?').run(cutoff);
+    const rows = db.prepare('SELECT * FROM notifications WHERE os_queued = 1 AND read_at IS NULL ORDER BY id').all();
+    db.prepare('UPDATE notifications SET os_queued = 0 WHERE os_queued = 1 AND read_at IS NOT NULL').run();
+    if (!rows.length) return 0;
+    if (rows.length <= CAP) {
+      return await sendToOs(rows, settings, now);
+    } else {
+      const ids = rows.map((r) => r.id);
+      let delivered = false;
+      try {
+        await osSender({ title: 'FinStore', body: `${rows.length} notifications came in overnight. Open FinStore to see them.` });
+        delivered = true;
+      } catch (e) {
+        console.error(`[FinStore] OS notification failed: ${e.message}`);
+      }
+      if (delivered) {
+        db.prepare(`UPDATE notifications SET os_queued = 0, os_delivered_at = ? WHERE id IN (${ids.map(() => '?').join(',')})`).run(now.toISOString(), ...ids);
+        return rows.length;
+      } else {
+        db.prepare(`UPDATE notifications SET os_queued = 0 WHERE id IN (${ids.map(() => '?').join(',')})`).run(...ids);
+        return 0;
+      }
+    }
+  } finally {
+    flushing = false;
   }
-  return rows.length;
 }
 
 // Boot: one catch-up pass (a machine asleep through the morning sync should
@@ -691,7 +710,8 @@ export function markRead({ ids = null, all = false, now = new Date() } = {}) {
   if (all) {
     db.prepare('UPDATE notifications SET read_at = ? WHERE read_at IS NULL').run(at);
   } else {
-    const list = (ids || []).map(Number).filter(Number.isInteger);
+    if (!Array.isArray(ids)) throw badRequest('ids (a list) or all: true is required');
+    const list = ids.map(Number).filter(Number.isInteger).slice(0, 1000);
     if (!list.length) throw badRequest('ids (a list) or all: true is required');
     db.prepare(`UPDATE notifications SET read_at = ? WHERE read_at IS NULL AND id IN (${list.map(() => '?').join(',')})`).run(at, ...list);
   }
@@ -713,16 +733,12 @@ export async function sendTest({ now = new Date(), settings = notificationSettin
     lockBody: LOCK_BODY,
     link: null,
   };
-  // Wrap the sender for this one call so a failure is reported back to the
-  // person instead of only logged.
-  const prev = osSender;
+  // Wrap the sender per-call (never mutating module-global osSender) so
+  // concurrent test/background notifications cannot interfere with each other.
+  const baseSender = osSender;
   let osError = null;
-  osSender = async (msg) => { try { await prev(msg); } catch (e) { osError = e.message; throw e; } };
-  try {
-    const r = await recordAndDeliver([candidate], { now, settings, auto: false });
-    const os = r.os === 'now' ? { attempted: true, ok: !osError, error: osError || undefined } : { attempted: false };
-    return { item: shape({ ...r.created[0], os_delivered_at: osError ? null : r.os === 'now' ? now.toISOString() : null }), os };
-  } finally {
-    osSender = prev;
-  }
+  const sender = async (msg) => { try { await baseSender(msg); } catch (e) { osError = e.message; throw e; } };
+  const r = await recordAndDeliver([candidate], { now, settings, auto: false, sender });
+  const os = r.os === 'now' ? { attempted: true, ok: !osError, error: osError || undefined } : { attempted: false };
+  return { item: shape({ ...r.created[0], os_delivered_at: osError ? null : r.os === 'now' ? now.toISOString() : null }), os };
 }

@@ -27,7 +27,7 @@ if (!fs.existsSync(source)) fail(`No such file: ${source}`);
 // The backup's own name says which environment it came from; --mode overrides.
 const named = /^finstore-(production|sandbox|demo)-/.exec(path.basename(source))?.[1];
 const mode = flags.mode || named;
-if (!DB_FILES[mode]) fail(`Say which database this replaces: --mode ${Object.keys(DB_FILES).join('|')}.`);
+if (!Object.hasOwn(DB_FILES, mode ?? '')) fail(`Say which database this replaces: --mode ${Object.keys(DB_FILES).join('|')}.`);
 
 async function serverRunning() {
   try {
@@ -65,13 +65,18 @@ if (fs.existsSync(target)) {
     live.close();
   }
 }
-// Leftover -wal/-shm belong to the file being replaced; next to the restored
-// one they would be replayed into it.
-for (const suffix of ['-wal', '-shm']) {
-  try { fs.unlinkSync(target + suffix); } catch { /* absent */ }
+const tmp = `${target}.${process.pid}.restoring`;
+try {
+  fs.copyFileSync(source, tmp);
+  fs.chmodSync(tmp, 0o600);
+  // Leftover -wal/-shm belong to the file being replaced; next to the restored
+  // one they would be replayed into it.
+  for (const suffix of ['-wal', '-shm']) {
+    try { fs.unlinkSync(target + suffix); } catch { /* absent */ }
+  }
+  fs.renameSync(tmp, target);
+} catch (e) {
+  fs.rmSync(tmp, { force: true });
+  throw e;
 }
-const tmp = `${target}.restoring`;
-fs.copyFileSync(source, tmp);
-fs.chmodSync(tmp, 0o600);
-fs.renameSync(tmp, target);
 console.log(`Restored ${source} → ${target}. Start FinStore again.`);

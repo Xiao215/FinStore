@@ -9,7 +9,7 @@ import { performance, periodGain, allocation, saveAllocation, rebalance } from '
 // allocation that added CAD to USD at 1:1 would be a wrong number, not a rough one.
 
 const router = express.Router();
-const currencyOf = (req) => String(req.query.currency || req.body?.currency || primaryCurrency()).toUpperCase();
+const currencyOf = (req) => parseCurrency(req.query.currency ?? req.body?.currency, primaryCurrency);
 
 router.get('/api/performance', wrap(async (req, res) => {
   res.json(performance({ currency: currencyOf(req) }));

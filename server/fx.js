@@ -13,6 +13,8 @@ import { today as localToday } from './analytics.js';
 
 const FALLBACK_USD_CAD = 1.37;
 const FEED = 'https://api.frankfurter.dev/v1/latest?base=USD';
+const OFFLINE_COOLDOWN_MS = 10 * 60 * 1000;
+let lastOfflineAt = 0;
 
 const isCode = (c) => /^[A-Z]{3}$/.test(String(c || ''));
 
@@ -66,7 +68,8 @@ export function storeRates(date, perUsdByCurrency, source = 'manual') {
     ON CONFLICT(date, currency) DO UPDATE SET per_usd = excluded.per_usd, source = excluded.source`);
   db.transaction(() => {
     for (const [c, v] of Object.entries(perUsdByCurrency)) {
-      if (isCode(c) && c !== 'USD' && Number(v) > 0) ins.run(date, c, Number(v), source);
+      const n = Number(v);
+      if (isCode(c) && c !== 'USD' && Number.isFinite(n) && n > 0) ins.run(date, c, n, source);
     }
   })();
 }
@@ -75,6 +78,7 @@ export function storeRates(date, perUsdByCurrency, source = 'manual') {
 export async function refreshRates() {
   const today = localToday();
   if (getSetting('fx_date') === today) return 'cached';
+  if (lastOfflineAt && Date.now() - lastOfflineAt < OFFLINE_COOLDOWN_MS) return 'offline';
   try {
     const res = await fetch(FEED, { signal: AbortSignal.timeout(5000) });
     if (!res.ok) throw new Error(`fx http ${res.status}`);
@@ -84,8 +88,10 @@ export async function refreshRates() {
     // Still written for readers of the single-rate setting (tax.js).
     setSetting('fx_usd_cad', data.rates.CAD);
     setSetting('fx_date', today);
+    lastOfflineAt = 0;
     return 'frankfurter';
   } catch {
+    lastOfflineAt = Date.now();
     return 'offline';
   }
 }

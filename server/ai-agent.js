@@ -103,6 +103,10 @@ export function startRun({ question, history = [], context = null, model, baseUr
     if (run.dataCalls === 0 && !controller.signal.aborted) {
       answer = await ask([...messages, { role: 'assistant', content: String(answer) }, { role: 'user', content: NO_TOOL_NUDGE }]);
     }
+    if (controller.signal.aborted) {
+      run.status = 'cancelled';
+      return;
+    }
     run.verified = run.dataCalls > 0;
     run.answer = run.verified ? withoutContacts(answer, question) : null;
     run.status = 'done';

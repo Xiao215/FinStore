@@ -104,7 +104,7 @@ router.get('/api/budgets', wrap(async (req, res) => {
 router.put('/api/budgets', wrap(async (req, res) => {
   const { category, currency = primaryCurrency(), amount } = req.body || {};
   if (!category) return res.status(400).json({ error: 'category is required' });
-  setBudget(category, currency, amount == null || amount === '' ? null : Number(amount));
+  setBudget(category, currency, amount == null || amount === '' ? null : amount);
   res.json(budgetStatus({ currency, month: req.query.month || undefined }));
 }));
 

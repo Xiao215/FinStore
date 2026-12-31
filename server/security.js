@@ -33,7 +33,14 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 export const CSRF_HEADER = 'x-finstore';
 
 const hostnameOf = (hostHeader) => {
-  try { return new URL(`http://${hostHeader}`).hostname.toLowerCase(); } catch { return null; }
+  if (/[\s/@?#\\]/.test(hostHeader)) return null;
+  try {
+    const u = new URL(`http://${hostHeader}`);
+    if (u.username || u.password || u.pathname !== '/' || u.search || u.hash) return null;
+    return u.hostname.toLowerCase();
+  } catch {
+    return null;
+  }
 };
 
 // Hosted, a browser request must name one of the app's addresses exactly

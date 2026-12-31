@@ -1,5 +1,5 @@
 import db, { getSetting, setSetting } from './db.js';
-import { round2, today, daysBetween, iraDeadline } from './analytics.js';
+import { round2, today, addDays, daysBetween, iraDeadline } from './analytics.js';
 import { badRequest, notFound } from './errors.js';
 import { flowRows } from './flows.js';
 import { limitValue, limitsStatus, saveLimitFigure, defaultYear } from './limits.js';
@@ -360,6 +360,7 @@ export function convertedByDate(legs, contributions, lagDays = quirksFor().conve
   for (const p of pairs) {
     let best = null;
     for (const d of room.keys()) {
+      if (!(room.get(d) > 0)) continue;
       const gap = Math.abs(daysBetween(d, p.date));
       if (gap <= lagDays && (best == null || gap < best.gap)) best = { d, gap };
     }
@@ -389,8 +390,9 @@ export function contributionStatus({ asOf = today() } = {}) {
   // one reported both ways is counted once — flows.js settles both.
   const contributionRows = (id) => flowRows(id, { flows: ['contribution'], from: `${year}-01-01`, to: iraDeadline(year) })
     .map((r) => ({ date: r.date, name: r.name, amount: -r.moneyIn }));
-  const conversionRows = (id) => flowRows(id, { flows: ['rollover_conversion'], from: `${year}-01-01`, to: `${year}-12-31` })
-    .map((r) => ({ date: r.date, name: r.name, amount: -r.moneyIn }));
+  const conversionRows = (id, lagDays = 0) => flowRows(id, {
+    flows: ['rollover_conversion'], from: `${year}-01-01`, to: addDays(`${year}-12-31`, Math.max(0, lagDays)),
+  }).map((r) => ({ date: r.date, name: r.name, amount: -r.moneyIn }));
   const windowStmt = db.prepare('SELECT MIN(date) AS first FROM investment_transactions WHERE account_id = ?');
 
   // "The feed starts in May" and "the account was opened in May" look identical
@@ -417,7 +419,7 @@ export function contributionStatus({ asOf = today() } = {}) {
     if (key === 'workplace') {
       const perDay = new Map();
       for (const r of mine) perDay.set(r.date, round2((perDay.get(r.date) || 0) - r.amount));
-      const conv = convertedByDate(conversionRows(a.id), [...perDay].map(([date, amount]) => ({ date, amount })), quirks.conversionLagDays);
+      const conv = convertedByDate(conversionRows(a.id, quirks.conversionLagDays), [...perDay].map(([date, amount]) => ({ date, amount })), quirks.conversionLagDays);
       afterTaxConverted = round2([...conv.values()].reduce((x, y) => x + y, 0));
     }
     // Money that landed this year but counts against LAST year's limit — worth
@@ -564,7 +566,7 @@ export function contributionStatus({ asOf = today() } = {}) {
   const matchSetting = buckets.has('workplace') ? profileMatch() : null;
   for (const b of buckets.values()) {
     b.remaining = b.limit == null ? null : round2(Math.max(0, b.limit - b.total));
-    b.pct = b.limit ? round2(Math.min(100, (b.total / b.limit) * 100)) : null;
+    b.pct = b.limit ? round2(Math.max(0, Math.min(100, (b.total / b.limit) * 100))) : null;
     if (isWorkplaceBucket(b.key)) {
       // Only deferrals someone has stated can make an over-contribution: if the
       // plans with entered sources pass the limit on their own, the rest can
@@ -576,17 +578,12 @@ export function contributionStatus({ asOf = today() } = {}) {
       b.over = b.limit != null && statedTotal > b.limit + OVER_TOLERANCE;
       b.mayBeOver = !b.over && b.limit != null && b.total > b.limit + OVER_TOLERANCE;
       // The match: the dollars entered for this year are the truth. With none
-      // entered, an estimate from the profile, said to be one. It joins
-      // everything-in only when every plan's sources are entered (a feed
-      // figure may already hold the match) and it is a figure rather than an
-      // upper bound (a capped formula with no pay to cap it by: that would
-      // shrink the room left under the total limit by money that may never
-      // come). An estimate alone never makes the total over its limit: that is
-      // a finding about entered money.
+      // entered, an estimate from the profile, said to be one. Applied only to
+      // the primary workplace bucket (401(k)/403(b)), never duplicated onto 457(b).
       b.matchEstimated = false;
       b.matchUpperBound = false;
       let estimatedIn = 0;
-      if (!b.accounts.some((a) => a.sources?.match != null)) {
+      if (b.key === 'workplace' && !b.accounts.some((a) => a.sources?.match != null)) {
         const deferrals = round2(stated.reduce((s, a) => s + a.total, 0));
         // FinStore has no pay figure, so a cap can't be applied yet.
         const est = estimateMatch(matchSetting, { deferrals, pay: null });

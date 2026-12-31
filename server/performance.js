@@ -4,9 +4,9 @@ import { bornInWindow, atOrBefore, ownSeries, accountMove } from './accountserie
 import { isCashHolding, symbolOf, resolveSecurity, loadMaster, allocationSplit, SEEDS } from './securities.js';
 import { bucketFor } from './registered.js';
 import { limitKeyFor } from './retirement.js';
-import { externalFlows, flowRows } from './flows.js';
+import { externalFlows, incomeFlows } from './flows.js';
 import { badRequest } from './errors.js';
-import { hasKey, isReservedKey } from './validate.js';
+import { hasKey, isPlainObject, isReservedKey } from './validate.js';
 
 // How the investments have done, and how far they sit from where you want them.
 //
@@ -255,7 +255,7 @@ function loadAccounts(currency, { ids = null } = {}) {
       ...shelterOf(a),
       history,
       flows: externalFlows(a.id),
-      income: flowRows(a.id, { flows: ['income'] }).map((r) => ({ date: r.date, amount: r.moneyIn })),
+      income: incomeFlows(a.id),
     };
   });
 }
@@ -686,12 +686,12 @@ export function saveAllocation({ currency, targets, band, preset, overrides } = 
     next.preset = preset;
   }
   if (overrides !== undefined) {
-    if (overrides === null || typeof overrides !== 'object') throw badRequest('Ticker classes must be a map of ticker to asset class.');
+    if (!isPlainObject(overrides)) throw badRequest('Ticker classes must be a map of ticker to asset class.');
     const o = { ...(cur.overrides || {}) };
     for (const [ticker, cls] of Object.entries(overrides)) {
+      if (isReservedKey(String(ticker).trim())) throw badRequest(`"${ticker}" isn't a ticker.`);
       const sym = symbolOf(ticker);
       if (!sym) continue;
-      if (isReservedKey(sym)) throw badRequest(`"${ticker}" isn't a ticker.`);
       if (cls == null || cls === '') { delete o[sym]; continue; }
       if (!hasKey(CLASSES, cls)) throw badRequest(`"${cls}" isn't an asset class FinStore knows.`);
       o[sym] = cls;

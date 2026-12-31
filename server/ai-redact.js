@@ -130,13 +130,14 @@ function identifyingNames() {
   // and blanking it everywhere garbles the text.
   // The key can lose the app's name ("E-TRANSFER TO JANE DOE" keys as "jane
   // doe"), so the bank's text decides; SQL narrows it first.
-  const rails = ['zelle', 'interac', 'transfer', 'venmo', 'cash app', 'cashapp', 'wealthsimple cash', 'send money'];
+  const rails = ['zelle', 'interac', 'e-transfer', 'etransfer', 'venmo', 'cash app', 'cashapp', 'wealthsimple cash', 'send money'];
   const people = db.prepare(`
-    SELECT merchant_key, display_name, MAX(COALESCE(merchant, name)) AS raw FROM transactions
-    WHERE merchant_key IS NOT NULL AND (${rails.map(() => 'LOWER(COALESCE(merchant, name)) LIKE ?').join(' OR ')})
-    GROUP BY merchant_key, display_name`).all(...rails.map((w) => `%${w}%`));
+    SELECT DISTINCT merchant_key, display_name, merchant, name FROM transactions
+    WHERE merchant_key IS NOT NULL AND (${rails.map(() => "LOWER(COALESCE(merchant, '') || ' ' || COALESCE(name, '')) LIKE ?").join(' OR ')})`)
+    .all(...rails.map((w) => `%${w}%`));
   for (const t of people) {
-    if (!PERSON_RAIL.test(t.raw || '') || isBareRailKey(t.merchant_key)) continue;
+    const raw = `${t.merchant || ''} ${t.name || ''}`;
+    if (!PERSON_RAIL.test(raw) || isBareRailKey(t.merchant_key)) continue;
     const person = t.merchant_key.split(' ').filter((w) => !isBareRailKey(w)).join(' ');
     if (twoWords(person)) add(person, 'a person');
     if (twoWords(t.display_name)) add(t.display_name, 'a person');
@@ -206,7 +207,7 @@ export function scrubber() {
 // Account masks in any of the shapes banks print them. The digits never leave;
 // a mask that belongs to exactly one account becomes its reference, so "my
 // card ending in 4242" still says which card.
-const MASK = /(?:••|\*{2,}|x{2,}|ending in\s*)\s?(\d{3,4})\b/gi;
+const MASK = /(?:•{2,}|\*{2,}|x{2,}|ending in\s*)\s?(\d{3,4})\b/gi;
 const stripMasks = (s, masks = new Map()) => s.replace(MASK, (m, digits) => masks.get(digits) || '');
 function maskRefs() {
   const seen = new Map();

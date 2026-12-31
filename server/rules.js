@@ -64,7 +64,8 @@ function applyRules(rules) {
   const setCategory = db.prepare(`
     UPDATE transactions
     SET category_original = CASE WHEN category_source IN ('rule', 'reversal') THEN category_original ELSE category END,
-        category = ?, subcategory = ?, category_source = 'rule'
+        category = ?, subcategory = ?, category_source = 'rule',
+        reversal_of = CASE WHEN category_source = 'reversal' THEN NULL ELSE reversal_of END
     WHERE id = ?`);
   const setKind = db.prepare(`UPDATE transactions SET kind = ?, kind_source = 'rule', review_reason = NULL WHERE id = ? AND (kind_source IS NULL OR kind_source <> 'user')`);
   const setName = db.prepare('UPDATE transactions SET display_name = ? WHERE id = ?');
@@ -117,10 +118,11 @@ function rekeyPaymentAppRules() {
       db.prepare('UPDATE category_rules SET pattern = ?, direction = ? WHERE id = ?').run(key, direction, r.id);
       continue;
     }
-    rows ??= db.prepare('SELECT id, account_id, amount, merchant, name FROM transactions').all();
+    rows ??= db.prepare('SELECT id, account_id, amount, merchant, name, split_of FROM transactions').all();
     const insert = db.prepare(`INSERT INTO category_rules (match_type, pattern, label, category, set_kind, set_name, created_at)
       VALUES ('transaction', ?, ?, ?, ?, ?, ?)`);
     for (const t of rows) {
+      if (t.split_of) continue;
       if (legacyMerchantKey(t.merchant || t.name) !== r.pattern) continue;
       if (!ruleMatches({ ...r, match_type: 'merchant', pattern: '*', direction }, { ...t, merchant_key: '*' })) continue;
       insert.run(t.id, r.label, r.category, r.set_kind, r.set_name, r.created_at);
@@ -346,8 +348,7 @@ export function matchReversals() {
   db.prepare(`
     UPDATE transactions
     SET category_original = category, category_source = 'reversal',
-        category = (SELECT CASE WHEN c.category_source IS NOT NULL THEN c.category_original ELSE c.category END
-                    FROM transactions c WHERE c.id = transactions.reversal_of)
+        category = (SELECT c.category FROM transactions c WHERE c.id = transactions.reversal_of)
     WHERE reversal_of IS NOT NULL AND category_source IS NULL
       AND EXISTS (SELECT 1 FROM transactions c WHERE c.id = transactions.reversal_of)`).run();
   const rows = db.prepare(`
@@ -380,7 +381,7 @@ export function matchReversals() {
     // Nor a charge the person (or a rule) has said isn't spending.
     if ((t.kind_source === 'user' || t.kind_source === 'rule') && t.kind && t.kind !== 'spend') continue;
     // Only spending can be reversed; a transfer out reversing isn't a refund.
-    const cat = t.category_source ? t.category_original : t.category;
+    const cat = t.category;
     if (!cat || NON_SPEND_SET.has(cat)) continue;
     const key = keyOf(t);
     if (!charges.has(key)) charges.set(key, []);
@@ -397,6 +398,7 @@ export function matchReversals() {
     for (const t of rows) {
       if (t.amount >= 0 || t.excluded) continue;
       if (t.category_source === 'rule') continue;          // an explicit correction wins
+      if ((t.kind_source === 'user' || t.kind_source === 'rule') && t.kind && t.kind !== 'refund') continue;
       if (t.reversal_of) continue;                          // already paired with its charge
       const cat = t.category_source ? t.category_original : t.category;
       if (cat && !NON_SPEND_SET.has(cat)) continue;         // already sitting in a spending category
@@ -414,8 +416,7 @@ export function matchReversals() {
       });
       if (idx === -1) continue;
       const charge = queue.splice(idx, 1)[0];
-      const target = charge.category_source ? charge.category_original : charge.category;
-      stmt.run(target, charge.id, t.id);
+      stmt.run(charge.category, charge.id, t.id);
       matched++;
     }
   });

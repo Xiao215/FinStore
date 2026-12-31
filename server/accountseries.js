@@ -56,7 +56,8 @@ export function accountMove(own, flows, start, end) {
   const s0 = atOrBefore(own, start);
   const s1 = atOrBefore(own, end);
   const from = s0 ? s0.date : own[0]?.date;
-  const after = from == null ? [] : flows.filter((f) => f.date > from && f.date <= end);
+  const to = s1 ? s1.date : null;
+  const after = from == null || to == null ? [] : flows.filter((f) => f.date > from && f.date <= to);
   const net = (fs) => fs.reduce((s, f) => s + f.amount, 0);
   const before = after.filter((f) => f.date <= start);
   const inside = after.filter((f) => f.date > start);

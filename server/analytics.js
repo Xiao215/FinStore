@@ -95,14 +95,14 @@ export const isIsoDate = (s) => {
 export const monthOf = (date) => date.slice(0, 7);
 export const daysInMonth = (ym) => {
   const [y, m] = ym.split('-').map(Number);
-  return new Date(y, m, 0).getDate();
+  return new Date(Date.UTC(y, m, 0)).getUTCDate();
 };
 export const monthStart = (ym) => `${ym}-01`;
 export const monthEnd = (ym) => `${ym}-${String(daysInMonth(ym)).padStart(2, '0')}`;
 export function shiftMonth(ym, n) {
   const [y, m] = ym.split('-').map(Number);
-  const d = new Date(y, m - 1 + n, 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  const d = new Date(Date.UTC(y, m - 1 + n, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 export function lastWholeMonths(n, asOf = today()) {
   const cur = monthOf(asOf);
@@ -146,11 +146,15 @@ export const isDebtType = (type) => type === 'credit' || type === 'loan';
 export function primaryCurrency() {
   const saved = getSetting('home_currency');
   const all = db.prepare(`
-    SELECT currency, MAX(closed_at IS NULL AND include_in_net_worth != 0) AS held, SUM(ABS(balance_current)) AS size
+    SELECT currency,
+           MAX(closed_at IS NULL AND include_in_net_worth != 0) AS held,
+           SUM(CASE WHEN closed_at IS NULL AND include_in_net_worth != 0 THEN ABS(balance_current) ELSE 0 END) AS held_size,
+           SUM(ABS(balance_current)) AS size
     FROM accounts GROUP BY currency`).all();
   if (saved && all.some((r) => r.currency === saved)) return saved;
+  const byHeld = (a, b) => b.held_size - a.held_size || b.size - a.size;
   const bySize = (a, b) => b.size - a.size;
-  return all.filter((r) => r.held).sort(bySize)[0]?.currency || all.sort(bySize)[0]?.currency || 'USD';
+  return all.filter((r) => r.held).sort(byHeld)[0]?.currency || all.sort(bySize)[0]?.currency || 'USD';
 }
 
 // Currencies with accounts, biggest first — what a per-currency switcher offers.

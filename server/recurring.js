@@ -306,6 +306,7 @@ function rowsFor(scope, months, asOf) {
       SELECT ${cols}
       FROM transactions t JOIN accounts a ON a.id = t.account_id
       WHERE t.pending = 0 AND t.split_of IS NULL AND ${spendingAccountSql('a')}
+        AND (t.excluded = 0 OR EXISTS (SELECT 1 FROM transactions p WHERE p.split_of = t.id))
         AND COALESCE(t.kind, '') <> 'ignore' AND t.date >= ${since}
       ORDER BY t.date`).all(asOf, asOf);
   }

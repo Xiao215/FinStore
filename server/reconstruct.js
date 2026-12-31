@@ -145,14 +145,15 @@ export function unitDeltasByDate(accountId, current = new Map()) {
   // Drop the negative twin of exactly-paired same-day transfers (401k source moves)
   const kept = [];
   const used = new Set();
+  const pairedPositive = new Set();
   for (let i = 0; i < rows.length; i++) {
     const t = rows[i];
     if (used.has(i)) continue;
     if (t.type === 'transfer' && t.quantity < 0) {
-      const twin = rows.findIndex((o, j) => !used.has(j) && j !== i
+      const twin = rows.findIndex((o, j) => !used.has(j) && !pairedPositive.has(j) && j !== i
         && o.type === 'transfer' && o.date === t.date && o.security_id === t.security_id
         && Math.abs(o.quantity + t.quantity) < 1e-9 && o.quantity > 0);
-      if (twin !== -1) { used.add(i); continue; } // negative leg of a pair — bookkeeping noise
+      if (twin !== -1) { used.add(i); pairedPositive.add(twin); continue; } // negative leg of a pair — bookkeeping noise
     }
     kept.push(t);
   }
@@ -291,13 +292,14 @@ export async function reconstructInvestmentHistory() {
   const reconMeta = {};
 
   for (const acct of accounts) {
-    // Estimates are always rebuilt whole — a stale estimate is worse than none
-    db.prepare(`DELETE FROM balance_snapshots WHERE account_id = ? AND source = 'reconstructed'`).run(acct.id);
-
     const current = currentPositions(acct.id);
     const { byDate: deltas, distrusted } = unitDeltasByDate(acct.id, current);
     if (distrusted.length) console.warn(`[FinStore] ${acct.name}: transactions contradict holdings, set aside`, distrusted);
-    if (!deltas.size) { summaries.push({ account: acct.name, days: 0, skipped: 'no unit-bearing transactions', distrusted }); continue; }
+    if (!deltas.size) {
+      db.prepare(`DELETE FROM balance_snapshots WHERE account_id = ? AND source = 'reconstructed'`).run(acct.id);
+      summaries.push({ account: acct.name, days: 0, skipped: 'no unit-bearing transactions', distrusted });
+      continue;
+    }
 
     // Share map at the start = today's holdings minus every delta since
     const qty = new Map(current);
@@ -344,7 +346,10 @@ export async function reconstructInvestmentHistory() {
       WHERE account_id = ? AND source IN ('observed', 'import') ORDER BY date`).all(acct.id),
     { bornOn: startedFromNothing(reconMeta[acct.id]) ? startDate : null });
     let days = 0;
+    // Delete and re-insert atomically so a mid-write failure never leaves an
+    // account with its reconstructed history wiped.
     const write = db.transaction(() => {
+      db.prepare(`DELETE FROM balance_snapshots WHERE account_id = ? AND source = 'reconstructed'`).run(acct.id);
       for (const [date, value] of anchored) {
         written += insertSnap.run(acct.id, date, Math.round(value * 100) / 100).changes;
         days++;

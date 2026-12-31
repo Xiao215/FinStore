@@ -39,6 +39,7 @@ function baselineDrift(currency, streams, { months = 3, asOf = today() } = {}) {
     SELECT t.date, t.name, t.merchant, t.merchant_key, t.amount, t.currency, substr(t.date, 1, 7) AS month
     FROM transactions t JOIN accounts a ON a.id = t.account_id
     WHERE ${spendingAccountSql('a')} AND t.currency = ? AND t.pending = 0 AND t.split_of IS NULL
+      AND (t.excluded = 0 OR EXISTS (SELECT 1 FROM transactions p WHERE p.split_of = t.id))
       AND COALESCE(t.kind, '') <> 'ignore'
       AND substr(t.date, 1, 7) IN (${window.map(() => '?').join(',')})`).all(currency, ...window);
 
@@ -75,7 +76,7 @@ function baselineDrift(currency, streams, { months = 3, asOf = today() } = {}) {
   // count either.
   const firstRow = rows.map((r) => r.month).sort()[0];
   const whole = firstWholeMonth(currency);
-  const usable = window.filter((m) => (!firstRow || m >= firstRow) && (!whole || m >= whole));
+  const usable = !rows.length || !whole ? [] : window.filter((m) => m >= firstRow && m >= whole);
   const monthlyOut = median(usable.map((m) => byMonth.get(m).out));
   const monthlyIn = median(usable.map((m) => byMonth.get(m).in));
   return {
@@ -294,15 +295,25 @@ export function safeToSpend({ currency = 'USD', asOf = today(), buffer = null, f
     pendingOut.splice(i, 1);
     return true;
   };
+  const pendingCardPaid = new Map();
   const bills = [];
   for (const e of f.events) {
     if (e.direction !== 'out') continue;
-    if (e.merchantKey && alreadyOut(e)) continue;
     const cards = cardOf(e);
+    const pendingHit = e.merchantKey ? alreadyOut(e) : false;
     if (cards?.size) {
-      for (const id of cards) if (!dueBy.has(id) || e.date < dueBy.get(id)) dueBy.set(id, e.date);
+      for (const id of cards) {
+        if (!dueBy.has(id) || e.date < dueBy.get(id)) dueBy.set(id, e.date);
+        // If this card payment is already pending out of chequing, balance_available
+        // already reflects it; reduce the card's remaining owed so it isn't
+        // subtracted a second time.
+        if (pendingHit && cards.size === 1) {
+          pendingCardPaid.set(id, (pendingCardPaid.get(id) || 0) + e.amount);
+        }
+      }
       continue;
     }
+    if (pendingHit) continue;
     if (e.date <= until) bills.push({ date: e.date, merchant: e.merchant, amount: e.amount, variable: e.variable, late: !!e.late, source: e.source });
   }
   // A card the person left out of net worth (a parent's card they can see)
@@ -315,11 +326,14 @@ export function safeToSpend({ currency = 'USD', asOf = today(), buffer = null, f
     const known = cardDue(c, asOf);
     const due = known?.dueDate || dueBy.get(c.id) || null;
     const counted = !due || due <= until;
+    const baseOwed = known ? known.amount : round2(c.balance_current);
+    const pendingDeduct = pendingCardPaid.get(c.id) || 0;
+    const owed = round2(Math.max(0, baseOwed - pendingDeduct));
     return {
       id: c.id, name: c.name, balance: round2(c.balance_current), dueDate: due, counted,
       // What is held back for it, and whether the bank's (or the person's)
       // due date decided that rather than the payment history.
-      owed: known ? known.amount : round2(c.balance_current),
+      owed,
       dueFrom: known ? known.source : due ? 'history' : null,
       basis: known ? known.basis : 'balance',
       why: !due ? 'no payment schedule found' : counted ? 'paid before payday' : 'paid after payday',

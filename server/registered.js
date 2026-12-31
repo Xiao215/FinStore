@@ -112,6 +112,10 @@ export function getConfig({ asOf = today() } = {}) {
 }
 
 export function saveConfig(patch = {}) {
+  if (patch == null || typeof patch !== 'object' || Array.isArray(patch)) throw badRequest('Send an object.');
+  if (patch.startingRoom != null && (typeof patch.startingRoom !== 'object' || Array.isArray(patch.startingRoom))) {
+    throw badRequest('startingRoom must be an object.');
+  }
   const cur = getConfig();
   // The year is stored only when someone actually chose one. Writing back the
   // calendar year getConfig defaults to would pin the card to the year the first
@@ -124,8 +128,10 @@ export function saveConfig(patch = {}) {
     // Clearing the box has to lead back to "not known". A number typed by mistake
     // that can only be replaced by another number is worse than no number, because
     // everything below it then reads as fact.
-    if (v == null || v.amount == null || v.amount === '') { delete next.startingRoom[key]; continue; }
-    const amount = Number(v.amount);
+    if (v == null) { delete next.startingRoom[key]; continue; }
+    if (typeof v !== 'object' || Array.isArray(v)) throw badRequest(`Room for ${BUCKETS[key].label} must be { amount, asOf }.`);
+    if (v.amount == null || v.amount === '') { delete next.startingRoom[key]; continue; }
+    const amount = typeof v.amount === 'boolean' ? NaN : Number(v.amount);
     if (!Number.isFinite(amount) || amount < 0) throw badRequest(`Room for ${BUCKETS[key].label} must be zero or more.`);
     if (v.asOf != null && v.asOf !== '' && !isIsoDate(v.asOf)) throw badRequest('The date is a real day, written YYYY-MM-DD.');
     const date = v.asOf || today();
@@ -311,17 +317,27 @@ export function registeredStatus({ asOf = today() } = {}) {
   // flows.js pairs both legs as rollover_conversion; the RRSP's leg out is
   // what tells this one apart from an FHSA moved between institutions.
   const rrspOuts = accountRows.filter((a) => bucketFor(a.subtype, a.name) === 'rrsp')
-    .flatMap((a) => flowRows(a.id, { flows: ['rollover_conversion'] }))
-    .filter((r) => r.moneyIn < 0).map((r) => ({ date: r.date, amount: -r.moneyIn }));
-  const fromRrsp = (r) => r.amount < 0
-    && rrspOuts.some((o) => Math.abs(o.amount + r.amount) < 0.01 && Math.abs(daysBetween(o.date, r.date)) <= 5);
+    .flatMap((a) => flowRows(a.id, { flows: ['rollover_conversion'] }).map((r) => ({ ...r, acctCurrency: a.currency })))
+    .filter((r) => r.moneyIn < 0)
+    .map((r) => ({ date: r.date, amount: -r.moneyIn, currency: r.currency || r.acctCurrency, used: false }));
+  const fromRrsp = (r, acctCurrency) => {
+    if (!(r.amount < 0)) return false;
+    const cur = r.currency || acctCurrency;
+    const hit = rrspOuts.find((o) => !o.used && o.currency === cur
+      && Math.abs(o.amount + r.amount) < 0.01 && Math.abs(daysBetween(o.date, r.date)) <= 5);
+    if (!hit) return false;
+    hit.used = true;
+    return true;
+  };
 
   const accounts = [];
   for (const a of accountRows) {
     const key = bucketFor(a.subtype, a.name);
     if (!key) continue; // a CAD non-registered brokerage has no room to track
 
-    const start = cfg.startingRoom[key];
+    const rawStart = cfg.startingRoom[key];
+    // A CRA room notice dated in a later year cannot speak for an earlier year.
+    const start = rawStart && Number(rawStart.asOf.slice(0, 4)) <= year ? rawStart : null;
     const from = windowFrom(key, start, year);
     const to = key === 'rrsp' ? rrspDeadline(year + 1) : `${year}-12-31`;
 
@@ -346,7 +362,7 @@ export function registeredStatus({ asOf = today() } = {}) {
 
     const rows = blind ? [] : rowsIn(a.id, ['contribution', 'withdrawal', 'in_kind'], from, to);
     if (key === 'fhsa' && !blind) {
-      rows.push(...rowsIn(a.id, ['rollover_conversion'], from, to).filter(fromRrsp).map((r) => ({ ...r, flow: 'contribution' })));
+      rows.push(...rowsIn(a.id, ['rollover_conversion'], from, to).filter((r) => fromRrsp(r, a.currency)).map((r) => ({ ...r, flow: 'contribution' })));
       rows.sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0));
     }
     const inflow = rows.filter((r) => r.flow === 'contribution');
@@ -411,7 +427,8 @@ export function registeredStatus({ asOf = today() } = {}) {
     const mine = accounts.filter((a) => a.bucket === key);
     if (!mine.length) continue;
 
-    const start = cfg.startingRoom[key] || null;
+    const rawStart = cfg.startingRoom[key] || null;
+    const start = rawStart && Number(rawStart.asOf.slice(0, 4)) <= year ? rawStart : null;
     const startYear = start ? Number(start.asOf.slice(0, 4)) : null;
     const countedFrom = windowFrom(key, start, year);
     // Two ways of being unable to see contributions, and they need separating:
@@ -632,8 +649,8 @@ export function registeredStatus({ asOf = today() } = {}) {
       // get wrong and the date is the whole answer.
       roomReturnsOn: key === 'tfsa' && withdrawnThisYear > 0 ? `${year + 1}-01-01` : null,
       remaining,
-      pct: limit ? round2(Math.min(100, (contributed / limit) * 100)) : null,
-      over: limit != null && contributed > limit,
+      pct: limit && !(partial && !known.length) ? round2(Math.min(100, (contributed / limit) * 100)) : null,
+      over: limit != null && !(partial && !known.length) && contributed > limit,
       unknown,
       upperBound,
       stale,

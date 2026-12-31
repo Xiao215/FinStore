@@ -92,11 +92,11 @@ const CATEGORY_TERMS = Object.entries(CATEGORY_ALIASES)
   .map(([category, aliases]) => [category, normalize(`${category.replace(/_/g, ' ')} ${aliases}`)]);
 
 function searchAccounts(p, limit) {
-  const hay = folded(`a.name || ' ' || COALESCE(a.official_name, '') || ' ' || COALESCE(a.mask, '') || ' ' || i.institution_name`);
+  const hay = folded(`COALESCE(a.alias, '') || ' ' || a.name || ' ' || COALESCE(a.official_name, '') || ' ' || COALESCE(a.mask, '') || ' ' || i.institution_name`);
   return db.prepare(`
-    SELECT id, name, official_name, mask, type, subtype, currency, balance, manual_kind, institution
+    SELECT id, name, alias, official_name, mask, type, subtype, currency, balance, manual_kind, institution
     FROM (
-      SELECT a.id, a.name, a.official_name, a.mask, a.type, a.subtype, a.currency,
+      SELECT a.id, a.name, a.alias, a.official_name, a.mask, a.type, a.subtype, a.currency,
              a.balance_current AS balance, a.manual_kind, i.institution_name AS institution,
              ${hay} AS h
       FROM accounts a JOIN items i ON i.id = a.item_id
@@ -161,11 +161,11 @@ function searchCategories(p, limit) {
 }
 
 function searchTransactions(p, limit) {
-  const hay = folded(`COALESCE(t.merchant, '') || ' ' || t.name`);
+  const hay = folded(`COALESCE(t.display_name, '') || ' ' || COALESCE(t.merchant, '') || ' ' || t.name`);
   return db.prepare(`
-    SELECT id, date, name, merchant, amount, currency, category, account_id, account_name, institution
+    SELECT id, date, name, merchant, display_name, amount, currency, category, account_id, account_name, institution
     FROM (
-      SELECT t.id, t.date, t.name, t.merchant, t.amount, t.currency, t.category, t.account_id,
+      SELECT t.id, t.date, t.name, t.merchant, t.display_name, t.amount, t.currency, t.category, t.account_id,
              a.name AS account_name, i.institution_name AS institution,
              ${hay} AS h
       FROM transactions t

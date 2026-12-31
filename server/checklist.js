@@ -26,7 +26,14 @@ const skipped = () => {
   try { return new Set(JSON.parse(getSetting(SKIP_KEY) || '[]')); } catch { return new Set(); }
 };
 
+import { badRequest } from './errors.js';
+
+const SKIPPABLE_KEYS = new Set(['manual', 'budgets', 'cra_room', 'goal', 'autosync']);
+
 export function skipChecklistItem(key, skip = true) {
+  if (typeof key !== 'string' || !SKIPPABLE_KEYS.has(key)) {
+    throw badRequest('That checklist item cannot be skipped.');
+  }
   const s = skipped();
   if (skip) s.add(key); else s.delete(key);
   setSetting(SKIP_KEY, JSON.stringify([...s]));
@@ -55,7 +62,7 @@ function isFirstRun(asOf) {
 export function checklist({ asOf = today() } = {}) {
   const skip = skipped();
   const items = [];
-  const add = (it) => items.push({ skippable: true, ...it, skipped: skip.has(it.key) });
+  const add = (it) => items.push({ skippable: true, ...it, skipped: it.skippable !== false && skip.has(it.key) });
 
   const linked = count(`SELECT COUNT(*) AS n FROM items WHERE COALESCE(is_manual, 0) = 0`);
   add({

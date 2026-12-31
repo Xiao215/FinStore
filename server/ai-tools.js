@@ -97,6 +97,8 @@ function categoryArg(c) {
   return bad(`Unknown spending category "${c}". Use a code from "categories" or "subcategories" in your instructions, or group by category to see which ones have spending.`);
 }
 
+const escapeLike = (s) => String(s).replace(/[\\%_]/g, '\\$&');
+
 const merchantsOf = (list) => (Array.isArray(list) ? list : typeof list === 'string' ? [list] : [])
   .map((m) => String(m).trim()).filter((m) => m.length >= 2).slice(0, 10);
 
@@ -173,8 +175,11 @@ function spendWhere({ currency, from, to, category, subcategory, merchants, acco
   if (subcategory) { where.push(`${SUB} = ?`); args.push(subcategory); }
   if (accounts.length) { where.push(`account_id IN (${accounts.map(() => '?').join(', ')})`); args.push(...accounts); }
   if (merchants.length) {
-    where.push(`(${merchants.map(() => '(merchant LIKE ? OR name LIKE ?)').join(' OR ')})`);
-    for (const m of merchants) args.push(`%${m}%`, `%${m}%`);
+    where.push(`(${merchants.map(() => "(merchant LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\' OR display_name LIKE ? ESCAPE '\\')").join(' OR ')})`);
+    for (const m of merchants) {
+      const pat = `%${escapeLike(m)}%`;
+      args.push(pat, pat, pat);
+    }
   }
   return { sql: `FROM transactions WHERE ${where.join(' AND ')}`, args };
 }
@@ -199,7 +204,7 @@ const GROUPS = {
   category: { col: `COALESCE(category, 'OTHER')`, order: 'total DESC', cap: 20 },
   subcategory: { col: `COALESCE(${SUB}, COALESCE(category, 'OTHER'))`, order: 'total DESC', cap: 25 },
   // Grouped on the bank's text so redaction can test it; the person's name for the merchant rides along.
-  merchant: { col: 'COALESCE(merchant, name)', shown: 'MAX(display_name)', order: 'total DESC', cap: 20 },
+  merchant: { col: 'COALESCE(merchant, name)', shown: 'MAX(display_name)', extra: 'MAX(name)', order: 'total DESC', cap: 20 },
   account: { col: 'account_id', order: 'total DESC', cap: 20 },
   month: { col: 'substr(date, 1, 7)', order: 'key', cap: 36 },
   week: { col: `strftime('%Y-W%W', date)`, order: 'key', cap: 60 },
@@ -207,15 +212,15 @@ const GROUPS = {
 };
 
 function grouped(groupBy, sql, args) {
-  const g = GROUPS[groupBy];
+  const g = Object.hasOwn(GROUPS, groupBy ?? '') ? GROUPS[groupBy] : null;
   if (!g) return undefined;
-  const rows = db.prepare(`SELECT ${g.col} AS key, ${g.shown || 'NULL'} AS shown, SUM(amount) AS total, COUNT(*) AS n ${sql} GROUP BY key ORDER BY ${g.order}`).all(...args);
+  const rows = db.prepare(`SELECT ${g.col} AS key, ${g.shown || 'NULL'} AS shown, ${g.extra || 'NULL'} AS extra, SUM(amount) AS total, COUNT(*) AS n ${sql} GROUP BY key ORDER BY ${g.order}`).all(...args);
   const accts = groupBy === 'account' ? allAccounts() : null;
   // Two people paid through Zelle collapse into one anonymous row, not two.
   const merged = new Map();
   for (const r of rows) {
     let key = r.key;
-    if (groupBy === 'merchant') key = safeLabel(r.shown, key);
+    if (groupBy === 'merchant') key = safeLabel(r.shown, `${key || ''} ${r.extra || ''}`.trim()) === 'Person-to-person payment' ? 'Person-to-person payment' : safeLabel(r.shown, key);
     if (groupBy === 'weekday') key = WEEKDAYS[key];
     if (groupBy === 'account') key = labelOf(key, accts);
     const m = merged.get(key) || { key, total: 0, transactions: 0 };
@@ -297,14 +302,14 @@ export const TOOLS = [
     run(a) {
       const ids = accountsArg(a.accounts);
       const kinds = { cash: ['depository'], credit: ['credit'], loan: ['loan'], investment: ['investment'] };
-      if (given(a.kind) && a.kind !== 'all' && a.kind !== 'other' && !kinds[a.kind]) bad(`"kind" is one of all, cash, credit, loan, investment, other.`);
+      if (given(a.kind) && a.kind !== 'all' && a.kind !== 'other' && !Object.hasOwn(kinds, a.kind)) bad(`"kind" is one of all, cash, credit, loan, investment, other.`);
       const lastTx = new Map(db.prepare('SELECT account_id, MAX(date) AS d FROM transactions WHERE pending = 0 GROUP BY account_id').all().map((r) => [r.account_id, r.d]));
       const rows = allAccounts().filter((x) => {
         if (ids.length) return ids.includes(x.id);
         if (x.closed_at && !a.include_closed) return false;
         if (!a.kind || a.kind === 'all') return true;
         if (a.kind === 'other') return !Object.values(kinds).flat().includes(x.type);
-        return (kinds[a.kind] || []).includes(x.type);
+        return (Object.hasOwn(kinds, a.kind) ? kinds[a.kind] : []).includes(x.type);
       });
       const fresh = freshness();
       const accounts = rows.map((x) => {
@@ -365,14 +370,20 @@ export const TOOLS = [
     run({ query }) {
       const q = String(query || '').trim();
       if (q.length < 2) return { error: 'Give at least two characters.' };
+      const pat = `%${escapeLike(q)}%`;
       const rows = db.prepare(`
-        SELECT COALESCE(merchant, name) AS raw, display_name, category, kind, excluded, amount, date, pending, currency
-        FROM transactions WHERE merchant LIKE ? OR name LIKE ? OR display_name LIKE ? ORDER BY date DESC`).all(`%${q}%`, `%${q}%`, `%${q}%`)
+        SELECT merchant, name, COALESCE(merchant, name) AS raw, display_name, category, kind, excluded, amount, date, pending, currency
+        FROM transactions
+        WHERE COALESCE(kind, '') NOT IN ('income', 'card_payment', 'loan_payment', 'investment')
+          AND COALESCE(category, '') <> 'INCOME'
+          AND (merchant LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\' OR display_name LIKE ? ESCAPE '\\')
+        ORDER BY date DESC`).all(pat, pat, pat)
         .map((r) => ({ ...r, label: r.display_name || r.raw }));
       const byKey = new Map();
       let p2p = 0;
       for (const r of rows) {
-        if (P2P.test(r.raw) || P2P.test(r.label)) { p2p++; continue; }
+        if (P2P.test(r.raw || '') || P2P.test(r.name || '') || P2P.test(r.label || '')) { p2p++; continue; }
+        if (!isSpend(r)) continue;
         const key = merchantKey(r.label) || r.label.toLowerCase();
         // Spent per currency: one merchant can bill in two (a CAD and a USD
         // card at the same chain), and the two are never added.
@@ -499,21 +510,27 @@ export const TOOLS = [
       if (Number.isFinite(a.min_amount)) { sql += ` AND ${amount} >= ?`; args = [...args, a.min_amount]; }
       const limit = Math.min(Math.max(Number(a.limit) || 10, 1), 20);
       const matching = db.prepare(`SELECT COUNT(*) AS n ${sql}`).get(...args).n;
-      const rows = db.prepare(`SELECT date, display_name, COALESCE(merchant, name) AS raw, amount, category, category_detail,
+      const rows = db.prepare(`SELECT date, display_name, merchant, name, COALESCE(merchant, name) AS raw, amount, category, category_detail,
           kind, pending, account_id, pair_id ${sql}
         ORDER BY ${a.sort === 'largest' ? `${amount} DESC` : 'date DESC'} LIMIT ?`).all(...args, limit);
       const accts = allAccounts();
       const otherLeg = db.prepare('SELECT account_id FROM transactions WHERE pair_id = ? AND account_id != ? LIMIT 1');
+      const safeRow = (r) => (P2P.test(`${r.merchant || ''} ${r.name || ''} ${r.display_name || ''}`)
+        ? 'Person-to-person payment'
+        : safeLabel(r.display_name, r.raw));
       return {
         currency: f.currency, from: p.from, to: p.to, ...echo(f), matching, shown: rows.length,
-        transactions: rows.map((r) => (all
-          ? {
-            date: r.date, what: rowLabel(r), direction: r.amount >= 0 ? 'out' : 'in', amount: round2(Math.abs(r.amount)),
-            category: r.category, kind: r.kind, in_account: labelOf(r.account_id, accts),
-            ...(r.pair_id && otherLeg.get(r.pair_id, r.account_id) ? { other_side: labelOf(otherLeg.get(r.pair_id, r.account_id).account_id, accts) } : {}),
-            ...(r.pending ? { pending: true } : {}),
-          }
-          : { date: r.date, merchant: safeLabel(r.display_name, r.raw), amount: r.amount, category: r.category })),
+        transactions: rows.map((r) => {
+          const other = all && r.pair_id ? otherLeg.get(r.pair_id, r.account_id) : null;
+          return all
+            ? {
+              date: r.date, what: rowLabel(r), direction: r.amount >= 0 ? 'out' : 'in', amount: round2(Math.abs(r.amount)),
+              category: r.category, kind: r.kind, in_account: labelOf(r.account_id, accts),
+              ...(other ? { other_side: labelOf(other.account_id, accts) } : {}),
+              ...(r.pending ? { pending: true } : {}),
+            }
+            : { date: r.date, merchant: safeRow(r), amount: r.amount, category: r.category };
+        }),
       };
     },
   },
@@ -804,11 +821,21 @@ export const TOOLS = [
     run(a) {
       const p = portfolioAnalysis({ currency: currencyArg(a.currency) || primaryCurrency() });
       if (!p.available) return { available: false, ...(p.reason ? { reason: p.reason } : {}) };
+      // Never send employer stock ticker names (identifies the employer) and
+      // respect portfolioAnalysis's coverage gating on overlap & fees.
+      const concentration = p.concentration
+        ? { ...p.concentration, employerStock: p.concentration.employerStock ? { value: p.concentration.employerStock.value, share: p.concentration.employerStock.share } : null }
+        : null;
       return stripAccounts({
         currency: p.currency, total: p.total, positions: p.positions,
-        concentration: p.concentration, overlap: p.overlap?.findings?.map((f) => ({ statement: f.statement, share: f.share })),
+        concentration,
+        overlap: p.overlap?.shown === false
+          ? { withheld: true, reason: p.overlap.reason || 'Too little of the portfolio is classified.' }
+          : p.overlap?.findings?.map((f) => ({ statement: f.statement, share: f.share })),
         unrecognised: p.overlap?.unknown?.map((u) => u.label),
-        fees: p.fees && { blended_expense_ratio_pct: p.fees.blendedPct, annual_cost: p.fees.annualCost, funds: p.fees.funds },
+        fees: p.fees && (p.fees.shown === false
+          ? { withheld: true, reason: p.fees.reason || 'Too little of the portfolio has known fees.' }
+          : { blended_expense_ratio_pct: p.fees.blendedPct, annual_cost: p.fees.annualCost, funds: p.fees.funds }),
         mix: p.mix,
       });
     },
