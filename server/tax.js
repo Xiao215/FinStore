@@ -9,6 +9,7 @@ import { ensureInvestmentFlows, moneyIn } from './flows.js';
 import { rateOn } from './fx.js';
 import { features } from './profile.js';
 import { COUNTRIES, hasKey } from './validate.js';
+import { symbolOf } from './securities.js';
 
 // Getting ready to file — Canada and the US.
 //
@@ -268,7 +269,7 @@ export function shelterOf(a) {
 
 function loadAccounts() {
   return db.prepare(`
-    SELECT a.id, a.name, a.type, a.subtype, a.currency, a.balance_current, i.institution_name AS institution, i.institution_id
+    SELECT a.id, a.name, a.type, a.subtype, a.currency, a.balance_current, a.closed_at, i.institution_name AS institution, i.institution_id
     FROM accounts a JOIN items i ON i.id = a.item_id
     WHERE a.include_in_net_worth != 0`).all()
     .map((a) => ({ ...a, shelter: shelterOf(a) }));
@@ -319,7 +320,8 @@ function txRows(from, to, where, params = []) {
     SELECT t.id, t.date, t.name, COALESCE(t.merchant, t.name) AS payee, t.amount, t.currency,
            t.category, t.category_detail, t.account_id
     FROM transactions t
-    WHERE t.pending = 0 AND t.excluded = 0 AND t.date >= ? AND t.date <= ? AND (${where})
+    JOIN accounts a ON a.id = t.account_id
+    WHERE t.pending = 0 AND t.excluded = 0 AND a.include_in_net_worth != 0 AND t.date >= ? AND t.date <= ? AND (${where})
     ORDER BY t.date`).all(from, to, ...params);
 }
 
@@ -473,13 +475,14 @@ const qtyOf = (r) => Math.abs(Number(r.quantity) || 0);
 // Price × quantity plus fees on the way in, minus fees on the way out: what the
 // CRA calls outlays and expenses, and what the IRS adds to basis. Falls back to
 // the cash amount when a feed carries no price.
-const buyCost = (r) => (r.price != null ? qtyOf(r) * r.price + (r.fees || 0) : r.amount != null ? Math.abs(r.amount) : null);
-const sellProceeds = (r) => (r.price != null ? qtyOf(r) * r.price - (r.fees || 0) : r.amount != null ? Math.abs(r.amount) : null);
+const buyCost = (r) => (r.price != null && r.price > 0 ? qtyOf(r) * r.price + (r.fees || 0) : r.amount != null && Math.abs(r.amount) > 0 ? Math.abs(r.amount) : null);
+const sellProceeds = (r) => (r.price != null && r.price > 0 ? qtyOf(r) * r.price - (r.fees || 0) : r.amount != null && Math.abs(r.amount) > 0 ? Math.abs(r.amount) : null);
 // Unit movements, signed: buys add, sells take away, transfers carry their own sign.
 const signedQty = (r) => (r.type === 'buy' ? qtyOf(r) : r.type === 'sell' ? -qtyOf(r) : Number(r.quantity) || 0);
 
-// "SHOP|CAD": one pool per ticker per currency.
-const poolKey = (ticker, securityId, currency) => `${(ticker || securityId).toUpperCase()}|${(currency || 'USD').toUpperCase()}`;
+// "SHOP|CAD": one pool per normalized ticker (stripping .TO/.NE/.V) per currency.
+const normSym = (ticker, securityId) => symbolOf(ticker) || String(securityId).toUpperCase();
+const poolKey = (ticker, securityId, currency) => `${normSym(ticker, securityId)}|${(currency || 'USD').toUpperCase()}`;
 
 function anniversary(date) {
   const [y, m, d] = date.split('-');
@@ -511,17 +514,23 @@ function tradeLedger(accounts) {
     // brokers. But a ticker alone is not one security: the same symbol trades in
     // Toronto and New York, and pooling a US$ cost with a C$ cost averages two
     // currencies into a number that is neither. The key carries the currency.
-    .map((r) => ({
-      ...r, key: poolKey(r.ticker, r.security_id, r.security_currency || r.currency), sym: (r.ticker || r.security_id).toUpperCase(),
-      account: byId.get(r.account_id),
-    }));
+    .map((r) => {
+      const tradeCurrency = r.currency || r.security_currency || 'USD';
+      return {
+        ...r,
+        currency: tradeCurrency,
+        key: poolKey(r.ticker, r.security_id, tradeCurrency),
+        sym: normSym(r.ticker, r.security_id),
+        account: byId.get(r.account_id),
+      };
+    });
 
   const holdings = db.prepare(`
     SELECT h.account_id, h.security_id, h.quantity, h.currency, s.ticker, s.currency AS security_currency FROM holdings h
     LEFT JOIN securities s ON s.id = h.security_id`).all();
   const held = new Map();
   for (const h of holdings) {
-    const k = `${h.account_id}|${poolKey(h.ticker, h.security_id, h.security_currency || h.currency)}`;
+    const k = `${h.account_id}|${poolKey(h.ticker, h.security_id, h.currency || h.security_currency)}`;
     held.set(k, (held.get(k) || 0) + (h.quantity || 0));
   }
   const net = new Map();
@@ -683,7 +692,7 @@ function acbGains(ledger, year, from, to) {
     const first = rows[0];
     securities.set(key, {
       key, ticker: first.ticker || null, name: first.security_name || first.name || key,
-      currency: first.security_currency || first.currency,
+      currency: first.currency,
       accounts: [...new Set(rows.map((r) => r.account.name))],
       events, sells,
     });
@@ -803,7 +812,7 @@ function fifoGains(ledger, year, from, to) {
     if (!sells.length) continue;
     const s = securities.get(key) || {
       key, ticker: rows[0].ticker || null, name: rows[0].security_name || rows[0].name || key,
-      currency: rows[0].security_currency || rows[0].currency, accounts: [], events: [], sells: [],
+      currency: rows[0].currency, accounts: [], events: [], sells: [],
     };
     s.accounts = [...new Set([...s.accounts, rows[0].account.name])];
     s.events.push(...events);
@@ -856,7 +865,8 @@ function gainsSeen(country, year, from, to, accounts, figures) {
   for (const s of securities) { const sym = s.key.split('|')[0]; pools.set(sym, (pools.get(sym) || 0) + 1); }
   for (const s of securities) {
     const [sym, cur] = s.key.split('|');
-    s.key = pools.get(sym) > 1 ? `${sym} (${cur})` : sym;
+    const label = s.ticker ? s.ticker.toUpperCase() : sym;
+    s.key = pools.get(sym) > 1 ? `${label} (${cur})` : label;
     for (const sell of s.sells) sell.key = s.key;
   }
   for (const t of Object.values(totals)) {
@@ -1180,8 +1190,22 @@ function cachedRate(year) {
 }
 
 function peakBalances(accounts, from, to) {
-  const stmt = db.prepare('SELECT MAX(balance) AS peak FROM balance_snapshots WHERE account_id = ? AND date >= ? AND date <= ?');
-  return accounts.map((a) => ({ ...a, peak: stmt.get(a.id, from, to)?.peak ?? a.balance_current }));
+  const inYear = db.prepare('SELECT MAX(balance) AS peak FROM balance_snapshots WHERE account_id = ? AND date >= ? AND date <= ?');
+  const prior = db.prepare('SELECT balance FROM balance_snapshots WHERE account_id = ? AND date <= ? ORDER BY date DESC LIMIT 1');
+  const anySnap = db.prepare('SELECT 1 FROM balance_snapshots WHERE account_id = ? LIMIT 1');
+  const currentYear = today().slice(0, 4);
+  const targetYear = to.slice(0, 4);
+  return accounts.map((a) => {
+    const p = inYear.get(a.id, from, to)?.peak;
+    if (p != null) return { ...a, peak: p };
+    const before = prior.get(a.id, to)?.balance;
+    if (before != null) return { ...a, peak: before };
+    // Only use live balance_current when viewing the current year (or later)
+    // and no snapshots exist yet; never project today's balance back into a
+    // prior year when the account didn't exist yet.
+    const fallback = !anySnap.get(a.id) && targetYear >= currentYear ? a.balance_current : 0;
+    return { ...a, peak: fallback };
+  });
 }
 
 function foreignProperty(country, from, to, accounts) {
@@ -1192,21 +1216,26 @@ function foreignProperty(country, from, to, accounts) {
     const usdAccts = peakBalances(accounts.filter((a) => a.currency === 'USD' && !a.shelter
       && (a.type === 'depository' || a.type === 'investment')), from, to);
     const usdTotal = round2(usdAccts.reduce((s, a) => s + Math.max(0, a.peak || 0), 0));
-    const cadTaxable = accounts.filter((a) => a.currency === 'CAD' && !a.shelter && a.type === 'investment').map((a) => a.id);
-    const usShares = cadTaxable.length ? db.prepare(`
-      SELECT COALESCE(SUM(h.value), 0) AS v FROM holdings h JOIN securities s ON s.id = h.security_id
+    const cadTaxable = accounts.filter((a) => a.currency === 'CAD' && !a.shelter && a.type === 'investment' && !a.closed_at).map((a) => a.id);
+    const usShareRows = cadTaxable.length ? db.prepare(`
+      SELECT h.currency, COALESCE(SUM(h.value), 0) AS v FROM holdings h JOIN securities s ON s.id = h.security_id
       WHERE h.account_id IN (${cadTaxable.map(() => '?').join(',')}) AND (s.currency = 'USD' OR h.currency = 'USD')
-        AND COALESCE(s.type, '') != 'cash'`).get(...cadTaxable).v : 0;
-    const usd = round2(usdTotal + usShares);
-    const cad = rate ? round2(usd * rate) : null;
+        AND COALESCE(s.type, '') != 'cash'
+      GROUP BY h.currency`).all(...cadTaxable) : [];
+    const usSharesUsd = usShareRows.filter((r) => r.currency === 'USD').reduce((s, r) => s + r.v, 0);
+    const usSharesCad = usShareRows.filter((r) => r.currency === 'CAD').reduce((s, r) => s + r.v, 0);
+    const usSharesInUsd = round2(usSharesUsd + (rate ? usSharesCad / rate : usSharesCad / 1.25));
+    const usd = round2(usdTotal + usSharesInUsd);
+    const cad = rate ? round2((usdTotal + usSharesUsd) * rate + usSharesCad) : null;
     // No rate: count a US dollar as worth at least C$1.25 — on the low side of
     // where it has traded for a decade, so it understates rather than overstates
     // less often than any other single guess. Said out loud either way.
-    const likely = (cad ?? usd * 1.25) >= T1135_THRESHOLD_CAD;
+    const likely = (cad ?? ((usdTotal + usSharesUsd) * 1.25 + usSharesCad)) >= T1135_THRESHOLD_CAD;
     const own = [];
+    const hasUsShares = usSharesUsd > 0 || usSharesCad > 0;
     return {
-      usd, cad, rate, rateNote, likely, usShares: round2(usShares),
-      text: `Your US-dollar accounts${usShares ? ' and US-listed shares in Canadian non-registered accounts' : ''} peaked around ${yours(own, usd, 'USD')}${cad != null ? ` (≈ ${yours(own, cad, 'CAD')} at the latest rate FinStore has for the year)` : ''} this year. The T1135 is needed when the cost of foreign property is more than ${money(T1135_THRESHOLD_CAD, 'CAD')} at any time in the year — cost, not value, so this is a rough guide. Your US retirement accounts and HSA are left out; check whether yours count.`,
+      usd, cad, rate, rateNote, likely, usShares: usSharesInUsd,
+      text: `Your US-dollar accounts${hasUsShares ? ' and US-listed shares in Canadian non-registered accounts' : ''} peaked around ${yours(own, usd, 'USD')}${cad != null ? ` (≈ ${yours(own, cad, 'CAD')} at the latest rate FinStore has for the year)` : ''} this year. The T1135 is needed when the cost of foreign property is more than ${money(T1135_THRESHOLD_CAD, 'CAD')} at any time in the year — cost, not value, so this is a rough guide. Your US retirement accounts and HSA are left out; check whether yours count.`,
       mine: own,
     };
   }

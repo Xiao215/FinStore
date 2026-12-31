@@ -822,9 +822,14 @@ function readRows(file, m, { dateOrder, decimalComma, accountValue, currency, al
       if (d != null || c != null) raw = Math.abs(d || 0) - Math.abs(c || 0);
     }
     if (balance != null) out.balances.push({ date, balance });
+    const quantity = invest && m.quantity != null ? parseAmount(cellOf(r, m.quantity), dc) : null;
     // Opening-balance lines and the like: nothing moved, so nothing to import —
     // but the balance on them (Bank of America writes one) is still true.
-    if (raw == null || round2(raw) === 0) { out.noAmount++; continue; }
+    // Investment in-kind transfers (TRFIN/TRFOUT) and splits move shares with
+    // $0 cash amount, so keep investment rows with a non-zero quantity.
+    const hasUnits = invest && quantity != null && quantity !== 0;
+    if ((raw == null || round2(raw) === 0) && !hasUnits) { out.noAmount++; continue; }
+    if (raw == null) raw = 0;
     const curCell = m.currency != null ? cellOf(r, m.currency).toUpperCase() : '';
     const activity = invest ? cleanText(m.activity.map((c) => cellOf(r, c)).filter(Boolean).join(' ')) : null;
     const symbol = m.symbol != null ? cellOf(r, m.symbol).toUpperCase() || null : null;
@@ -842,7 +847,7 @@ function readRows(file, m, { dateOrder, decimalComma, accountValue, currency, al
       ...(invest ? {
         activity,
         symbol,
-        quantity: m.quantity != null ? parseAmount(cellOf(r, m.quantity), dc) : null,
+        quantity,
         price: m.price != null ? parseAmount(cellOf(r, m.price), dc) : null,
         fees: m.fees != null ? parseAmount(cellOf(r, m.fees), dc) : null,
       } : {}),
@@ -1660,9 +1665,14 @@ function securityFor({ symbol, name, price, cash }, currency) {
     return id;
   }
   if (symbol) {
-    const known = db.prepare(`SELECT id FROM securities WHERE UPPER(ticker) = ? ORDER BY currency = ? DESC, id LIMIT 1`).get(symbol, currency);
-    if (known) return known.id;
-    const id = `csv:${symbol}`;
+    const exact = db.prepare(`SELECT id FROM securities WHERE UPPER(ticker) = ? AND currency = ? ORDER BY id LIMIT 1`).get(symbol, currency);
+    if (exact) return exact.id;
+    const any = db.prepare(`SELECT id, currency FROM securities WHERE UPPER(ticker) = ? ORDER BY id LIMIT 1`).get(symbol);
+    // Reuse a non-CSV security when the symbol only exists in one currency (e.g. a
+    // US ETF listed in a EUR statement), but keep separate IDs when a CSV imports
+    // the same interlisted ticker in both CAD and USD.
+    if (any && !String(any.id).startsWith('csv:')) return any.id;
+    const id = any ? `csv:${symbol}:${currency}` : `csv:${symbol}`;
     db.prepare(`INSERT OR IGNORE INTO securities (id, ticker, name, type, close_price, currency) VALUES (?, ?, ?, NULL, ?, ?)`)
       .run(id, symbol, name || symbol, price ?? null, currency);
     return id;
@@ -1811,8 +1821,16 @@ export function importCsv({
       let changes;
       if (investments) {
         r.id = investmentRowId(importId, r.hash);
-        // Units as Plaid signs them: a sale takes them away.
-        const units = r.quantity == null ? null : Math.abs(r.quantity) * (r.inv.type === 'sell' ? -1 : 1);
+        // Units as Plaid signs them: a sale takes them away; transfers preserve
+        // their direction (negative quantity or outbound transfer label stays negative).
+        let units = null;
+        if (r.quantity != null) {
+          if (r.inv.type === 'sell') units = -Math.abs(r.quantity);
+          else if (r.inv.type === 'transfer') {
+            const isOut = r.quantity < 0 || /\b(trfout|transfer out|withdrawal|out)\b/i.test(`${r.activity || ''} ${r.name || ''}`);
+            units = Math.abs(r.quantity) * (isOut ? -1 : 1);
+          } else units = Math.abs(r.quantity);
+        }
         const cur = r.currency || account.currency;
         // A trade names the security whose units moved, so the units can be
         // followed (lots, history). A dividend or a deposit stays on the
@@ -1981,11 +1999,12 @@ function importHoldings(it, { filename, accountId, newAccount, asOf, dryRun }) {
     for (const h of rows.ok) {
       const cur = h.currency || currency;
       const id = securityFor(h, cur);
-      const m = merged.get(id) || { id, quantity: 0, value: 0, cost: null, currency: cur, anyQty: false };
+      const key = `${id}|${cur}`;
+      const m = merged.get(key) || { id, quantity: 0, value: 0, cost: null, currency: cur, anyQty: false };
       if (h.quantity != null) { m.quantity += h.quantity; m.anyQty = true; }
       m.value = round2(m.value + h.value);
       if (h.cost != null) m.cost = round2((m.cost || 0) + h.cost);
-      merged.set(id, m);
+      merged.set(key, m);
     }
     db.prepare('DELETE FROM holdings WHERE account_id = ?').run(account.id);
     const ins = db.prepare(`INSERT INTO holdings (account_id, security_id, quantity, value, cost_basis, currency) VALUES (?, ?, ?, ?, ?, ?)`);

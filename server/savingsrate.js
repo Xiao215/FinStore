@@ -209,7 +209,7 @@ function vestPart(currency, range) {
   const held = db.prepare(`
     SELECT h.security_id, s.ticker, s.name, s.type, s.currency FROM holdings h
     JOIN securities s ON s.id = h.security_id JOIN accounts a ON a.id = h.account_id
-    WHERE a.currency = ? AND a.include_in_net_worth != 0`).all(currency)
+    WHERE a.currency = ? AND a.include_in_net_worth != 0 AND a.closed_at IS NULL`).all(currency)
     .some((h) => resolveSecurity(h, master).employer_stock);
   if (!found) {
     return {

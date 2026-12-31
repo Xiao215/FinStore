@@ -295,7 +295,7 @@ function chooseCadence(fits) {
 // Bounded on both sides by asOf: a stream judged "as of" a date must not see
 // the charges that came after it.
 export const spendingAccountSql = (a = 'a') =>
-  `COALESCE(${a}.role, CASE WHEN ${a}.type = 'depository' AND lower(COALESCE(${a}.subtype, '')) NOT LIKE '%sav%' THEN 'spending' END) = 'spending'`;
+  `COALESCE(${a}.role, CASE WHEN ${a}.type = 'depository' AND lower(COALESCE(${a}.subtype, '')) NOT LIKE '%sav%' AND lower(COALESCE(${a}.subtype, '')) NOT IN ('cd', 'gic', 'money market', 'hsa', 'tfsa', 'rrsp', 'fhsa', 'resp', 'rdsp', 'cash management') THEN 'spending' END) = 'spending'`;
 
 function rowsFor(scope, months, asOf) {
   const since = `date(?, '-${months} months') AND t.date <= ?`;

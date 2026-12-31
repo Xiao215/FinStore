@@ -60,7 +60,7 @@ export function roleFor({ type, subtype }) {
   if (type === 'credit') return 'credit';
   if (type === 'loan') return 'loan';
   if (type === 'investment') return RETIREMENT.test(sub) || /^(401a|401k|403b|457b|529)$/.test(sub) ? 'retirement' : 'investment';
-  if (type === 'depository') return /savings|cd|money market|hsa/.test(sub) ? 'savings' : 'spending';
+  if (type === 'depository') return /savings|cd|gic|money market|hsa|tfsa|rrsp|fhsa|resp|rdsp|cash management/.test(sub) ? 'savings' : 'spending';
   return 'asset';
 }
 

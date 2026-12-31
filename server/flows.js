@@ -4,6 +4,7 @@ import { limitKeyFor } from './retirement.js';
 import { bucketFor } from './registered.js';
 import { unitDeltasByDate, currentPositions } from './reconstruct.js';
 import { postingShifts } from './posting.js';
+import { rateOn } from './fx.js';
 
 // Investment flows (Phase 1.6): what each investment_transactions row did to
 // the money in its account, decided once here and stored in `flow`. Performance,
@@ -287,11 +288,19 @@ export function flowRows(accountId, { flows = FLOWS, from = null, to = null } = 
  * (and out there, so a portfolio holding both nets to zero).
  */
 export function externalFlows(accountId) {
+  const acctCurrency = db.prepare('SELECT currency FROM accounts WHERE id = ?').get(accountId)?.currency || null;
+  const toAcctCurrency = (r) => {
+    if (!r.moneyIn) return 0;
+    if (!acctCurrency || !r.currency || r.currency === acctCurrency) return r.moneyIn;
+    const fx = rateOn(r.currency, acctCurrency, r.date)?.rate;
+    return fx ? r.moneyIn * fx : r.moneyIn;
+  };
   const out = [];
   const netted = new Map();
   for (const r of flowRows(accountId, { flows: ['contribution', 'withdrawal', 'in_kind', 'rollover_conversion'] })) {
-    if (r.flow === 'rollover_conversion') netted.set(r.date, (netted.get(r.date) || 0) + r.moneyIn);
-    else if (r.moneyIn) out.push({ date: r.date, amount: r.moneyIn });
+    const amt = toAcctCurrency(r);
+    if (r.flow === 'rollover_conversion') netted.set(r.date, (netted.get(r.date) || 0) + amt);
+    else if (amt) out.push({ date: r.date, amount: amt });
   }
   for (const [date, amount] of netted) if (Math.abs(amount) > 0.005) out.push({ date, amount });
   // Dated by when the balance shows it, where the readings say that is later

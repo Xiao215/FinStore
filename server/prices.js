@@ -15,7 +15,7 @@ const upsertPrice = { run: (...a) => db.prepare(
   'INSERT OR REPLACE INTO security_prices (security_id, date, close, source) VALUES (?, ?, ?, ?)'
 ).run(...a) };
 
-async function fetchYahooCloses(ticker, fromDate) {
+async function fetchYahooCloses(ticker, fromDate, { expectedCurrency = null } = {}) {
   const period1 = Math.floor(new Date(fromDate + 'T00:00:00Z').getTime() / 1000);
   const period2 = Math.floor(Date.now() / 1000);
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}`
@@ -27,6 +27,10 @@ async function fetchYahooCloses(ticker, fromDate) {
   if (!res.ok) throw new Error(`yahoo http ${res.status}`);
   const json = await res.json();
   const r = json?.chart?.result?.[0];
+  const reportedCurrency = r?.meta?.currency ? String(r.meta.currency).toUpperCase() : null;
+  if (expectedCurrency && reportedCurrency && reportedCurrency !== String(expectedCurrency).toUpperCase()) {
+    throw new Error(`yahoo: currency mismatch (${reportedCurrency} != ${expectedCurrency})`);
+  }
   const stamps = r?.timestamp;
   const closes = r?.indicators?.quote?.[0]?.close;
   if (!stamps || !closes) throw new Error('yahoo: no series');
@@ -37,6 +41,20 @@ async function fetchYahooCloses(ticker, fromDate) {
   }
   if (!out.length) throw new Error('yahoo: empty series');
   return out;
+}
+
+// Canadian brokerages often report bare TSX symbols (VEQT, VFV, TD, CASH) with
+// currency = 'CAD' and no exchange suffix. Sending the bare symbol to Yahoo
+// either 404s or resolves to the US listing in USD (or a different US company
+// altogether, e.g. T = AT&T instead of Telus, CASH = Pathward instead of Global X).
+export function yahooSymbolsFor(ticker, currency) {
+  const sym = String(ticker || '').trim();
+  if (!sym) return [];
+  if (sym.includes('.')) return [sym];
+  if (String(currency || '').toUpperCase() === 'CAD') {
+    return [`${sym}.TO`, `${sym}.NE`, `${sym}.V`];
+  }
+  return [sym];
 }
 
 // Prices the user's own transactions imply — sparse, but real and always available.
@@ -54,7 +72,7 @@ const CASH_TYPES = new Set(['cash', 'money market']);
 // Returns a per-security note describing which source won, for honest UI copy.
 export async function ensurePrices(fromDate) {
   const securities = db.prepare(`
-    SELECT DISTINCT s.id, s.ticker, s.name, s.type, s.close_price
+    SELECT DISTINCT s.id, s.ticker, s.name, s.type, s.close_price, s.currency
     FROM securities s
     WHERE s.id IN (SELECT security_id FROM holdings)
        OR s.id IN (SELECT security_id FROM investment_transactions WHERE security_id IS NOT NULL)`).all();
@@ -64,24 +82,34 @@ export async function ensurePrices(fromDate) {
     // Cash and money-market sit at $1 — no network call needed, but a row is still
     // required: the reconstructor treats "no price series" as unpriceable and skips
     // the whole day, so a single anchor point at 1.0 covers all dates via carry-forward.
-    if (CASH_TYPES.has((sec.type || '').toLowerCase()) || sec.id === 'CUR:USD') {
+    const isSyntheticCash = String(sec.id).startsWith('CUR:')
+      || String(sec.ticker || '').toUpperCase().startsWith('CUR:');
+    if (CASH_TYPES.has((sec.type || '').toLowerCase()) || isSyntheticCash) {
       upsertPrice.run(sec.id, fromDate, 1, 'cash');
       notes.push({ id: sec.id, label: sec.ticker || sec.name, source: 'cash' });
       continue;
     }
 
     let got = 0;
-    if (sec.ticker) {
-      try {
-        const series = await fetchYahooCloses(sec.ticker, fromDate);
-        const write = db.transaction(() => {
-          for (const p of series) upsertPrice.run(sec.id, p.date, p.close, 'yahoo');
-        });
-        write();
-        got = series.length;
-        notes.push({ id: sec.id, label: sec.ticker, source: 'market', points: got });
-      } catch (e) {
-        notes.push({ id: sec.id, label: sec.ticker, source: 'market-failed', error: e.message });
+    const candidates = yahooSymbolsFor(sec.ticker, sec.currency);
+    if (candidates.length) {
+      let lastErr = null;
+      for (const sym of candidates) {
+        try {
+          const series = await fetchYahooCloses(sym, fromDate, { expectedCurrency: sec.currency });
+          const write = db.transaction(() => {
+            for (const p of series) upsertPrice.run(sec.id, p.date, p.close, 'yahoo');
+          });
+          write();
+          got = series.length;
+          notes.push({ id: sec.id, label: sym, source: 'market', points: got });
+          break;
+        } catch (e) {
+          lastErr = e;
+        }
+      }
+      if (!got && lastErr) {
+        notes.push({ id: sec.id, label: sec.ticker, source: 'market-failed', error: lastErr.message });
       }
     }
 

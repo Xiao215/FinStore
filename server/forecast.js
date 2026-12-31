@@ -151,7 +151,7 @@ export function cashForecast({ currency = 'USD', days = 60, asOf = today(), hist
     // One array: actuals carry `actual`, projection carries `projected`, and the
     // day they meet carries both so the two lines touch instead of jumping.
     series: [
-      ...past.map((p) => (p.date === asOf ? { ...p, projected: startBalance } : p)),
+      ...past.map((p) => (p.date === asOf ? { ...p, projected: points[0].projected } : p)),
       ...points.slice(past.some((p) => p.date === asOf) ? 1 : 0),
     ],
     events: dated,

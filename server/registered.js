@@ -354,13 +354,13 @@ export function registeredStatus({ asOf = today() } = {}) {
     // this year's room yet, so it is left out rather than counted early.
     const counted = inflow.filter((r) => taxYearOf(r, key) <= year);
     const thisYear = counted.filter((r) => taxYearOf(r, key) === year);
-    const priorYear = counted.filter((r) => taxYearOf(r, key) < year);
+    const windowYear = Number(from.slice(0, 4));
+    const priorYear = inflow.filter((r) => taxYearOf(r, key) < windowYear);
     // What comes off the room: contributions for the tax years the room figure
     // speaks for, which start with the year the window opens in. An RRSP
     // contribution in the first 60 days of that year was for the year before:
     // it spent the earlier year's room, and the CRA's figure for this year
     // already reflects it. Subtracting it again took it off the wrong year.
-    const windowYear = Number(from.slice(0, 4));
     const spent = counted.filter((r) => taxYearOf(r, key) >= windowYear);
     const withdrawals = rows.filter((r) => r.flow === 'withdrawal');
     // Shares moved in rather than cash. From another registered account that is
@@ -523,7 +523,8 @@ export function registeredStatus({ asOf = today() } = {}) {
       caveats.push(`A contribution made on or before ${longDate(rrspDeadline(year + 1))} can be applied to ${year}. Contributions in that window are counted here against the earlier year; if you designated yours for the later one, the split below will differ from your return.`);
       caveats.push('A workplace pension reduces this room through your pension adjustment. That is already inside the CRA figure and cannot be recovered from bank data.');
       if (priorYearTotal > 0) {
-        caveats.push(`${own(priorYearTotal)} arrived in the first 60 days of ${year} and is counted against ${year - 1}, so it is not taken off the room above: it spent ${year - 1}'s room, and the CRA's figure for ${year} already reflects it.`);
+        const wy = Number(countedFrom.slice(0, 4));
+        caveats.push(`${own(priorYearTotal)} arrived in the first 60 days of ${wy} and is counted against ${wy - 1}, so it is not taken off the room above: it spent ${wy - 1}'s room, and the CRA's figure for ${wy} already reflects it.`);
       }
       const spousal = mine.filter((a) => /spousal/i.test(a.name));
       if (spousal.length) {

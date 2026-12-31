@@ -641,7 +641,7 @@ function open(mode, { onBeforeMigrate = null } = {}) {
 // Boot into whichever environment the keys select; keyless boots the demo file.
 // (config.js loads the keys file before this module runs.)
 const bootMode = process.env.PLAID_CLIENT_ID && process.env.PLAID_SECRET
-  ? (process.env.PLAID_ENV === 'sandbox' ? 'sandbox' : 'production')
+  ? (process.env.PLAID_ENV === 'production' ? 'production' : 'sandbox')
   : 'demo';
 // Opening a file with older migrations pending copies it first.
 const backupBeforeMigrate = (conn, mode) => snapshotDatabase(conn, mode, 'migrate');

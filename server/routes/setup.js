@@ -45,17 +45,30 @@ router.post('/api/setup', wrap(async (req, res) => {
   }
 
   // Validate before saving anything: cheapest call that proves the pair works in this env.
+  // Try US+CA first, falling back to CA-only or US-only so single-country Plaid
+  // accounts verify without failing on an unenabled region.
   const probe = new PlaidApi(new Configuration({
     basePath: PlaidEnvironments[env],
     baseOptions: { headers: { 'PLAID-CLIENT-ID': client_id, 'PLAID-SECRET': secret } },
   }));
-  try {
-    await probe.institutionsGet({ count: 1, offset: 0, country_codes: ['US'] });
-  } catch (e) {
-    const code = e?.response?.data?.error_code || 'UNKNOWN';
+  const COUNTRY_SETS = [['US', 'CA'], ['CA'], ['US']];
+  let probeErr = null;
+  for (const country_codes of COUNTRY_SETS) {
+    try {
+      await probe.institutionsGet({ count: 1, offset: 0, country_codes });
+      probeErr = null;
+      break;
+    } catch (e) {
+      probeErr = e;
+      const code = e?.response?.data?.error_code;
+      if (!['INVALID_FIELD', 'UNAUTHORIZED_COUNTRY_CODE'].includes(code)) break;
+    }
+  }
+  if (probeErr) {
+    const code = probeErr?.response?.data?.error_code || 'UNKNOWN';
     const hint = code === 'INVALID_API_KEYS'
       ? `Keys rejected by Plaid's ${env} environment — check for a copy/paste miss, and make sure this secret is the ${env} one (each environment has its own).`
-      : e?.response?.data?.error_message || e.message;
+      : probeErr?.response?.data?.error_message || probeErr.message;
     return res.status(400).json({ error: hint, code });
   }
 

@@ -125,6 +125,9 @@ function annualise(periodRate, days) {
   if (days < ANNUALISE_MIN_DAYS) {
     return { annualised: false, annualisedPct: null, annualisedNote: 'not annualised: under a year' };
   }
+  if (1 + periodRate <= 0) {
+    return { annualised: true, annualisedPct: periodRate === -1 ? -100 : null };
+  }
   return { annualised: true, annualisedPct: pctOf(Math.pow(1 + periodRate, 365 / days) - 1) };
 }
 
@@ -715,7 +718,7 @@ function loadHoldings(currency, overrides, { leaveOutBlended = false } = {}) {
     FROM holdings h
     JOIN securities s ON s.id = h.security_id
     JOIN accounts a ON a.id = h.account_id
-    WHERE h.currency = ? AND h.value > 0 AND a.include_in_net_worth != 0
+    WHERE h.currency = ? AND h.value > 0 AND a.include_in_net_worth != 0 AND a.closed_at IS NULL
     ORDER BY h.value DESC`).all(currency);
 
   const master = loadMaster();

@@ -76,25 +76,45 @@ router.post('/api/autosync', wrap(async (req, res) => {
 // registered https address in Production; it comes from FINSTORE_PUBLIC_URL
 // (config.js) so the same build works on a laptop and on the Pi. Sandbox uses
 // Link's popup flow and needs none.
-const linkBase = () => {
+const linkBase = (country_codes = ['US', 'CA']) => {
   const redirect = plaidRedirectUri();
   return {
     user: { client_user_id: 'finstore-local-user' },
     client_name: 'FinStore',
-    country_codes: ['US', 'CA'],
+    country_codes,
     language: 'en',
     ...(redirect ? { redirect_uri: redirect } : {}),
   };
 };
 
-const newLinkRequest = () => ({
-  ...linkBase(),
+const newLinkRequest = (country_codes = ['US', 'CA']) => ({
+  ...linkBase(country_codes),
   products: ['transactions'],
   optional_products: ['investments', 'liabilities'],
   // Ask for the full 24 months of history Plaid can provide (default is 90 days;
   // applies at link time — existing items need a re-link to widen their window)
   transactions: { days_requested: 730 },
 });
+
+// Some Plaid developer accounts only have one country enabled (US-only or CA-only).
+// Request both first; if Plaid rejects an unenabled country, fall back cleanly so
+// linking works instead of failing with INVALID_FIELD.
+async function createLinkTokenWithCountries(plaid, buildReq) {
+  let lastErr;
+  for (const codes of [['US', 'CA'], ['CA'], ['US']]) {
+    try {
+      return await plaid.linkTokenCreate(buildReq(codes));
+    } catch (e) {
+      lastErr = e;
+      const code = e?.response?.data?.error_code;
+      const msg = String(e?.response?.data?.error_message || '');
+      const countryIssue = code === 'UNAUTHORIZED_COUNTRY_CODE'
+        || (code === 'INVALID_FIELD' && /country/i.test(msg));
+      if (!countryIssue) throw e;
+    }
+  }
+  throw lastErr;
+}
 
 router.post('/api/plaid/link_token', wrap(async (req, res) => {
   if (isDemo()) throw badRequest('Demo mode: finish setup first.');
@@ -108,7 +128,7 @@ router.post('/api/plaid/link_token', wrap(async (req, res) => {
     if (!item) throw notFound('No linked institution with that id.');
     if (item.access_token) {
       try {
-        const { data } = await plaid.linkTokenCreate({ ...linkBase(), access_token: item.access_token });
+        const { data } = await createLinkTokenWithCountries(plaid, (codes) => ({ ...linkBase(codes), access_token: item.access_token }));
         return res.json({ link_token: data.link_token, mode: 'update', itemId: item.id });
       } catch (e) {
         // The connection no longer exists upstream (deleted by the bank or
@@ -118,10 +138,10 @@ router.post('/api/plaid/link_token', wrap(async (req, res) => {
         if (!['ITEM_NOT_FOUND', 'INVALID_ACCESS_TOKEN'].includes(code)) throw e;
       }
     }
-    const { data } = await plaid.linkTokenCreate(newLinkRequest());
+    const { data } = await createLinkTokenWithCountries(plaid, (codes) => newLinkRequest(codes));
     return res.json({ link_token: data.link_token, mode: 'new', replaces: item.id });
   }
-  const { data } = await plaid.linkTokenCreate(newLinkRequest());
+  const { data } = await createLinkTokenWithCountries(plaid, (codes) => newLinkRequest(codes));
   res.json({ link_token: data.link_token, mode: 'new' });
 }));
 

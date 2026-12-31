@@ -45,6 +45,8 @@ export function GuideCards({ publicUrl }) {
         <p style={S}>
           When asked which products: check <b>Transactions</b>, <b>Investments</b>, and <b>Liabilities</b> only.
           Skip Balance and the "Refresh" add-ons — they bill per call and FinStore deliberately doesn't use them.
+          If you use Canadian banks, make sure <b>Canada</b> is enabled under Regions/Countries in the Plaid dashboard
+          (and for Canadian brokerages Plaid doesn't cover, like Wealthsimple or Questrade, FinStore also imports their CSV statements directly).
         </p>
       </div>
 

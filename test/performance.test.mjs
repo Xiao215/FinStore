@@ -15,11 +15,13 @@
 //
 // No network, no Plaid keys, and the real ledger in data/ is never opened.
 
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+
+mock.timers.enable({ apis: ['Date'], now: new Date('2026-10-15T17:00:00Z') });
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'finstore-test-'));
 process.env.FINSTORE_DB_DIR = dir;

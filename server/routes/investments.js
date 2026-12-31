@@ -6,6 +6,7 @@ import { portfolioAnalysis } from '../portfolio.js';
 import { externalFlows } from '../flows.js';
 import { bornInWindow as bornIn } from '../accountseries.js';
 import { loadMaster, resolveSecurity, ASSET_CLASSES } from '../securities.js';
+import { rateOn } from '../fx.js';
 
 const router = express.Router();
 
@@ -86,8 +87,9 @@ function periodChanges(history, accountIds = []) {
   const allChange = mk(first);
   // Annualize only with a full year of history. Extrapolating a good 6 months into
   // "104%/yr" is arithmetically valid and financially meaningless.
-  const annualized = trackedDays >= 365 && allChange?.returnPct != null
-    ? (Math.pow(1 + allChange.returnPct / 100, 365 / trackedDays) - 1) * 100
+  const allBase = allChange?.returnPct != null ? 1 + allChange.returnPct / 100 : null;
+  const annualized = trackedDays >= 365 && allBase != null
+    ? (allBase > 0 ? (Math.pow(allBase, 365 / trackedDays) - 1) * 100 : allBase === 0 ? -100 : null)
     : null;
 
   return {
@@ -137,10 +139,21 @@ router.get('/api/investments', wrap(async (req, res) => {
     const history = histStmt.all(a.id);
     const mine = rows.filter((r) => r.account_id === a.id);
     // Partial cost basis is the norm (cash rows rarely carry one) — report gain
-    // over the slice of the account whose cost IS known, plus how much that covers.
+    // over the slice of the account whose cost IS known, converted into the
+    // account's currency so CAD and USD holdings are never summed 1:1.
     const known = mine.filter((r) => r.cost_basis != null);
-    const cost = known.reduce((s, r) => s + r.cost_basis, 0);
-    const knownValue = known.reduce((s, r) => s + r.value, 0);
+    let cost = 0, knownValue = 0, knownCount = 0;
+    for (const r of known) {
+      let fx = 1;
+      if (r.currency && a.currency && r.currency !== a.currency) {
+        const found = rateOn(r.currency, a.currency)?.rate;
+        if (!found) continue;
+        fx = found;
+      }
+      cost += r.cost_basis * fx;
+      knownValue += r.value * fx;
+      knownCount++;
+    }
     // Born-in-window accounts get an explicit zero starting point: the day before
     // their first transaction they genuinely held nothing. Without it, the first
     // day's value (often funded by contributions that POST a day later) reads as
@@ -154,8 +167,8 @@ router.get('/api/investments', wrap(async (req, res) => {
     return {
       ...a, history: histB,
       changes, holdingsCount: mine.length,
-      cost: known.length ? cost : null,
-      costKnownValue: known.length ? knownValue : null,
+      cost: knownCount ? cost : null,
+      costKnownValue: knownCount ? knownValue : null,
     };
   });
 

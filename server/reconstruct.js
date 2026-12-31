@@ -74,7 +74,7 @@ const insertSnap = { run: (...a) => db.prepare(
 // the listed holdings — otherwise the fund is the feed's to report.
 const CASH_TYPES = ['cash', 'money market'];
 function sweepOf(accountId) {
-  const rows = db.prepare('SELECT security_id, value FROM holdings WHERE account_id = ?').all(accountId);
+  const rows = db.prepare('SELECT security_id, value, currency FROM holdings WHERE account_id = ?').all(accountId);
   if (!rows.length) return null; // no holdings feed: nothing to measure the balance against
   const held = new Set(rows.map((h) => h.security_id));
   const sweeps = db.prepare(`
@@ -82,8 +82,19 @@ function sweepOf(accountId) {
     WHERE it.account_id = ? AND lower(s.type) IN (${CASH_TYPES.map(() => '?').join(',')}) AND it.type IN ('buy', 'sell')`)
     .all(accountId, ...CASH_TYPES).map((r) => r.security_id).filter((id) => !held.has(id));
   if (sweeps.length !== 1) return null;
-  const balance = db.prepare('SELECT balance_current FROM accounts WHERE id = ?').get(accountId)?.balance_current;
-  const cash = (balance ?? 0) - rows.reduce((t, h) => t + (h.value || 0), 0);
+  const acct = db.prepare('SELECT balance_current, currency FROM accounts WHERE id = ?').get(accountId);
+  const balance = acct?.balance_current;
+  let heldValue = 0;
+  for (const h of rows) {
+    if (h.currency && acct?.currency && h.currency !== acct.currency) {
+      const fx = rateOn(h.currency, acct.currency)?.rate;
+      if (!fx) return null; // can't compare mixed currencies without an FX rate
+      heldValue += (h.value || 0) * fx;
+    } else {
+      heldValue += h.value || 0;
+    }
+  }
+  const cash = (balance ?? 0) - heldValue;
   return cash > 0.005 ? sweeps[0] : null;
 }
 

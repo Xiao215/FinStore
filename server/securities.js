@@ -47,6 +47,8 @@ export const LOOK_THROUGH = {
   nasdaq100: { label: 'the Nasdaq-100', shares: 'track the Nasdaq-100' },
   exus_equity: { label: 'stocks outside the US', shares: 'hold the same stock markets outside the US' },
   us_agg_bonds: { label: 'the US investment-grade bond market', shares: 'track the US investment-grade bond market' },
+  ca_equity: { label: 'the Canadian stock market', shares: 'track the broad Canadian stock market' },
+  ca_agg_bonds: { label: 'the Canadian investment-grade bond market', shares: 'track the Canadian investment-grade bond market' },
   ca_asset_allocation: {
     label: 'global stocks and bonds',
     shares: 'hold the same global stock and bond markets in one wrapper, differing mainly in how much of each',
@@ -70,8 +72,10 @@ export const ALLOCATION_CLASSES = ['us_equity', 'ca_equity', 'intl_equity', 'bon
 // family's label ("global stocks and bonds") is not the fund (VEQT holds no
 // bonds).
 const usFund = (look_through, expense_ratio) => ({ asset_class: 'equity_fund', region: 'us', look_through, expense_ratio });
+const caFund = (expense_ratio) => ({ asset_class: 'equity_fund', region: 'ca', look_through: 'ca_equity', expense_ratio });
 const intlFund = (expense_ratio) => ({ asset_class: 'equity_fund', region: 'intl', look_through: 'exus_equity', expense_ratio });
-const bondFund = (expense_ratio) => ({ asset_class: 'bond', region: 'us', look_through: 'us_agg_bonds', expense_ratio });
+const bondFund = (expense_ratio, region = 'us', look_through = 'us_agg_bonds') => ({ asset_class: 'bond', region, look_through, expense_ratio });
+const caCashFund = (expense_ratio) => ({ asset_class: 'cash', region: 'ca', look_through: null, expense_ratio });
 const allInOne = (expense_ratio, weights, covers) => ({
   asset_class: weights.bonds ? 'blended' : 'equity_fund',
   region: 'global',
@@ -104,10 +108,39 @@ export const SEEDS = {
   VBTLX: bondFund(0.05),
   VEQT: allInOne(0.24, { us_equity: 0.45, ca_equity: 0.30, intl_equity: 0.25 }, 'global stocks'),
   XEQT: allInOne(0.20, { us_equity: 0.45, ca_equity: 0.25, intl_equity: 0.30 }, 'global stocks'),
+  ZEQT: allInOne(0.20, { us_equity: 0.45, ca_equity: 0.25, intl_equity: 0.30 }, 'global stocks'),
   VGRO: allInOne(0.24, { us_equity: 0.36, ca_equity: 0.24, intl_equity: 0.20, bonds: 0.20 }, 'global stocks and bonds'),
   XGRO: allInOne(0.20, { us_equity: 0.36, ca_equity: 0.20, intl_equity: 0.24, bonds: 0.20 }, 'global stocks and bonds'),
+  ZGRO: allInOne(0.20, { us_equity: 0.36, ca_equity: 0.20, intl_equity: 0.24, bonds: 0.20 }, 'global stocks and bonds'),
   VBAL: allInOne(0.24, { us_equity: 0.27, ca_equity: 0.18, intl_equity: 0.15, bonds: 0.40 }, 'global stocks and bonds'),
   XBAL: allInOne(0.20, { us_equity: 0.27, ca_equity: 0.15, intl_equity: 0.18, bonds: 0.40 }, 'global stocks and bonds'),
+  ZBAL: allInOne(0.20, { us_equity: 0.27, ca_equity: 0.15, intl_equity: 0.18, bonds: 0.40 }, 'global stocks and bonds'),
+  VFV: usFund('sp500', 0.09),
+  ZSP: usFund('sp500', 0.09),
+  XUS: usFund('sp500', 0.09),
+  VUN: usFund('us_total_market', 0.17),
+  XUU: usFund('us_total_market', 0.07),
+  XIC: caFund(0.06),
+  VCN: caFund(0.06),
+  ZCN: caFund(0.06),
+  XIU: caFund(0.18),
+  ZAG: bondFund(0.09, 'ca', 'ca_agg_bonds'),
+  VAB: bondFund(0.09, 'ca', 'ca_agg_bonds'),
+  XBB: bondFund(0.10, 'ca', 'ca_agg_bonds'),
+  XEF: intlFund(0.22),
+  VIU: intlFund(0.23),
+  XEC: intlFund(0.27),
+  VEE: intlFund(0.25),
+  CBIL: caCashFund(0.11),
+  ZMMK: caCashFund(0.13),
+};
+
+// Canadian HISA ETFs whose bare ticker collides with an unrelated US stock
+// (CASH = Pathward Financial, PSA = Public Storage): only seeded when listed in
+// Canada or priced in CAD.
+const CA_ONLY_SEEDS = {
+  CASH: caCashFund(0.11),
+  PSA: caCashFund(0.17),
 };
 
 // ---------- keys ----------
@@ -147,6 +180,11 @@ const EMPTY = { asset_class: null, region: null, expense_ratio: null, look_throu
 export function defaultFor(sec) {
   const sym = symbolOf(sec.ticker);
   if (sym && hasKey(SEEDS, sym)) return { ...EMPTY, ...SEEDS[sym], source: 'seeded' };
+  const isCanadianListing = CA_LISTING.test(String(sec.ticker || '').trim().toUpperCase())
+    || String(sec.currency || '').toUpperCase() === 'CAD';
+  if (sym && isCanadianListing && hasKey(CA_ONLY_SEEDS, sym)) {
+    return { ...EMPTY, ...CA_ONLY_SEEDS[sym], source: 'seeded' };
+  }
   const type = (sec.security_type ?? sec.type ?? '').toLowerCase();
   const out = { ...EMPTY, source: 'plaid' };
   if (isCashHolding(sec)) return { ...out, asset_class: 'cash' };
@@ -320,8 +358,10 @@ export function listSecurities({ all = false } = {}) {
   const held = db.prepare(`
     SELECT h.security_id, s.ticker, s.name, s.type, s.currency AS security_currency, h.currency,
            SUM(h.value) AS value, COUNT(DISTINCT h.account_id) AS accounts
-    FROM holdings h JOIN securities s ON s.id = h.security_id
-    WHERE h.value > 0
+    FROM holdings h
+    JOIN securities s ON s.id = h.security_id
+    JOIN accounts a ON a.id = h.account_id
+    WHERE h.value > 0 AND a.closed_at IS NULL AND a.include_in_net_worth != 0
     GROUP BY h.security_id, h.currency`).all();
   const byKey = new Map();
   for (const h of held) {

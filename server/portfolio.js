@@ -117,7 +117,7 @@ export function portfolioAnalysis({ currency = primaryCurrency() } = {}) {
     FROM holdings h
     JOIN securities s ON s.id = h.security_id
     JOIN accounts a ON a.id = h.account_id
-    WHERE h.currency = ? AND a.include_in_net_worth != 0
+    WHERE h.currency = ? AND a.include_in_net_worth != 0 AND a.closed_at IS NULL
     ORDER BY h.value DESC`).all(currency);
 
   // The same fund in three accounts is one exposure, and the whole point of the

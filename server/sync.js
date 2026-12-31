@@ -45,9 +45,11 @@ const upsertTx = { run: (...a) => db.prepare(`
     category_original = CASE WHEN transactions.category_source IS NULL THEN transactions.category_original ELSE excluded.category END,
     category_detail = excluded.category_detail, pending = excluded.pending`).run(...a) };
 
+const currencyOf = (obj, fallback = 'USD') => obj?.iso_currency_code || obj?.unofficial_currency_code || fallback;
+
 function accountIdMap(itemRowId) {
   const map = new Map();
-  for (const a of db.prepare('SELECT id, plaid_account_id, type FROM accounts WHERE item_id = ?').all(itemRowId)) {
+  for (const a of db.prepare('SELECT id, plaid_account_id, type, currency FROM accounts WHERE item_id = ?').all(itemRowId)) {
     map.set(a.plaid_account_id, a);
   }
   return map;
@@ -91,7 +93,7 @@ const unreported = (r) => r.vested_value == null;
 const reportsVesting = (rows) => rows.some((r) => (r.vested_value || 0) > 0);
 // How to read a null-vested row: 'vested', 'unvested', or 'auto' (by its cost
 // basis, as above).
-function foldGroup(rows, nullAs = 'auto') {
+function foldGroup(rows, nullAs = 'auto', fallbackCurrency = 'USD') {
   // Vesting is only trusted when the custodian actually reports it: cash rows
   // carry vested_value == value with vested_quantity 0, so value is the signal.
   // Without any vested row the split is unknowable — everything counts as
@@ -111,7 +113,7 @@ function foldGroup(rows, nullAs = 'auto') {
   const unvV = Math.max(0, allVal - value);
   return {
     security_id: rows[0].security_id,
-    currency: rows[0].iso_currency_code || 'USD',
+    currency: currencyOf(rows[0], fallbackCurrency),
     quantity, value,
     cost_basis: costRows.length ? costRows.reduce((s, r) => s + r.cost_basis, 0) : null,
     unvested_quantity: reports ? (unvV > 0.005 ? unvQ : 0) : null,
@@ -121,19 +123,19 @@ function foldGroup(rows, nullAs = 'auto') {
 
 // Every reading of one set of rows: the default ('auto') first, then the two
 // fixed readings of null-vested rows where there are any.
-function readings(rows) {
-  const out = [foldGroup(rows)];
+function readings(rows, fallbackCurrency = 'USD') {
+  const out = [foldGroup(rows, 'auto', fallbackCurrency)];
   if (!reportsVesting(rows) || !rows.some(unreported)) return out;
   const seen = new Set([JSON.stringify(out[0])]);
   for (const nullAs of ['vested', 'unvested']) {
-    const f = foldGroup(rows, nullAs);
+    const f = foldGroup(rows, nullAs, fallbackCurrency);
     const k = JSON.stringify(f);
     if (!seen.has(k)) { seen.add(k); out.push(f); }
   }
   return out;
 }
 
-export function foldHoldings(holdings, { balance = null } = {}) {
+export function foldHoldings(holdings, { balance = null, currency = 'USD' } = {}) {
   const groups = new Map();
   for (const h of holdings) {
     if (!groups.has(h.security_id)) groups.set(h.security_id, []);
@@ -143,17 +145,17 @@ export function foldHoldings(holdings, { balance = null } = {}) {
   // row that may be a total, and each reading of null vesting fields.
   const options = [];
   for (const rows of groups.values()) {
-    if (rows.length < 2) { options.push(readings(rows)); continue; }
+    if (rows.length < 2) { options.push(readings(rows, currency)); continue; }
     const top = rows.reduce((m, r) => ((r.quantity || 0) > (m.quantity || 0) ? r : m));
     const others = rows.filter((r) => r !== top);
     const rest = others.reduce((s, r) => s + (r.quantity || 0), 0);
     const q = top.quantity || 0;
     if (q < rest - EPS * Math.max(1, q) || (others.length === 1 && Math.abs(q - rest) <= EPS * Math.max(1, q))) {
-      options.push(readings(rows)); // twin lots, or no superset
+      options.push(readings(rows, currency)); // twin lots, or no superset
     } else {
       // A total (exact or a superset) or a real lot: the balance decides.
-      const drop = readings(others);
-      const keep = readings(rows);
+      const drop = readings(others, currency);
+      const keep = readings(rows, currency);
       options.push(others.length >= 2 ? [...drop, ...keep] : [...keep, ...drop]);
     }
   }
@@ -223,7 +225,7 @@ export async function syncItem(item) {
       mask: a.mask,
       type: a.type,
       subtype: a.subtype,
-      currency: a.balances.iso_currency_code || 'USD',
+      currency: currencyOf(a.balances, 'USD'),
       balance_current: a.balances.current ?? null,
       balance_available: a.balances.available,
       credit_limit: a.balances.limit,
@@ -264,6 +266,7 @@ export async function syncItem(item) {
   const postedFor = new Map(); // pending id -> the posted row that replaces it
   const removed = new Set();
   const arrived = new Set();   // posted feed rows written this sync
+  const buffered = [];         // written atomically only once all pages succeed
   while (hasMore) {
     const { data } = await plaid.transactionsSync({ access_token: token, cursor, count: 500 });
     for (const t of [...data.added, ...data.modified]) {
@@ -275,14 +278,14 @@ export async function syncItem(item) {
         arrived.add(t.transaction_id);
         if (t.pending_transaction_id) postedFor.set(t.pending_transaction_id, t.transaction_id);
       }
-      upsertTx.run({
+      buffered.push({
         id: t.transaction_id,
         account_id: acct.id,
         date: t.authorized_date || t.date,
         name: t.name,
         merchant: t.merchant_name || t.name,
         amount: t.amount,
-        currency: t.iso_currency_code || 'USD',
+        currency: currencyOf(t, acct.currency || 'USD'),
         category: t.personal_finance_category?.primary || null,
         category_detail: t.personal_finance_category?.detailed || null,
         pending: t.pending ? 1 : 0,
@@ -294,6 +297,7 @@ export async function syncItem(item) {
     historyStatus = data.transactions_update_status || historyStatus;
   }
   db.transaction(() => {
+    for (const row of buffered) upsertTx.run(row);
     // Pending to posted. The pending row may already be gone (removed in an
     // earlier sync) or not removed yet (Plaid sends that next time); when it
     // is still here it goes now, its decisions on the posted row.
@@ -306,50 +310,68 @@ export async function syncItem(item) {
     db.prepare('UPDATE items SET tx_cursor = ? WHERE id = ?').run(cursor, item.id);
   })();
 
-  // 3. Investment holdings (institutions without investment accounts throw — that's fine)
+  // Check granted products once via free /item/get before touching optional
+  // products (investments, liabilities) — calling an un-granted product on
+  // Plaid can dynamically activate and bill it.
+  const hasInvestments = [...idMap.values()].some((a) => a.type === 'investment');
+  let itemMeta = null;
+  let investmentsGranted = hasInvestments;
+  if (hasInvestments && typeof plaid.itemGet === 'function') {
+    try {
+      const { data: itemData } = await plaid.itemGet({ access_token: token });
+      itemMeta = itemData;
+      const it = itemData?.item || {};
+      const products = [...(it.products || []), ...(it.billed_products || [])];
+      if (products.length) investmentsGranted = products.includes('investments');
+    } catch { /* fall through — syncLiabilities handles its own errors */ }
+  }
+
+  // 3. Investment holdings (only when the item actually has investment accounts
+  //    and the investments product is granted).
   const balanceOf = new Map(acctData.accounts.map((a) => [a.account_id, a.balances?.current ?? null]));
-  try {
-    const { data } = await plaid.investmentsHoldingsGet({ access_token: token });
-    // Delete-then-insert, as one transaction: anything that throws halfway
-    // (a malformed row, a constraint) would otherwise leave the accounts with
-    // no holdings at all — a brokerage worth nothing until the next good sync.
-    // Rolled back, they keep yesterday's holdings instead.
-    db.transaction(() => {
-      const upsertSec = db.prepare(`INSERT OR REPLACE INTO securities (id, ticker, name, type, close_price, currency) VALUES (?, ?, ?, ?, ?, ?)`);
-      for (const s of data.securities) {
-        upsertSec.run(s.security_id, s.ticker_symbol, s.name, s.type, s.close_price, s.iso_currency_code || 'USD');
-      }
-      const invIds = [...idMap.values()].filter((a) => a.type === 'investment').map((a) => a.id);
-      if (invIds.length) {
-        db.prepare(`DELETE FROM holdings WHERE account_id IN (${invIds.map(() => '?').join(',')})`).run(...invIds);
-      }
-      const insHold = db.prepare(`INSERT OR REPLACE INTO holdings (account_id, security_id, quantity, value, cost_basis, currency, unvested_quantity, unvested_value) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
-      const byAccount = new Map();
-      for (const h of data.holdings) {
-        const acct = idMap.get(h.account_id);
-        if (!acct) continue;
-        if (!byAccount.has(acct.id)) byAccount.set(acct.id, { rows: [], balance: balanceOf.get(h.account_id) ?? null });
-        byAccount.get(acct.id).rows.push(h);
-      }
-      for (const [acctId, { rows, balance }] of byAccount) {
-        for (const p of foldHoldings(rows, { balance })) {
-          insHold.run(acctId, p.security_id, p.quantity, p.value, p.cost_basis, p.currency, p.unvested_quantity, p.unvested_value);
+  if (investmentsGranted) {
+    try {
+      const { data } = await plaid.investmentsHoldingsGet({ access_token: token });
+      // Delete-then-insert, as one transaction: anything that throws halfway
+      // (a malformed row, a constraint) would otherwise leave the accounts with
+      // no holdings at all — a brokerage worth nothing until the next good sync.
+      // Rolled back, they keep yesterday's holdings instead.
+      db.transaction(() => {
+        const upsertSec = db.prepare(`INSERT OR REPLACE INTO securities (id, ticker, name, type, close_price, currency) VALUES (?, ?, ?, ?, ?, ?)`);
+        for (const s of data.securities) {
+          upsertSec.run(s.security_id, s.ticker_symbol, s.name, s.type, s.close_price, currencyOf(s, 'USD'));
         }
-      }
-    })();
-  } catch (e) {
-    const code = e?.response?.data?.error_code;
-    if (code && !['PRODUCTS_NOT_SUPPORTED', 'PRODUCT_NOT_READY', 'NO_INVESTMENT_ACCOUNTS', 'INVALID_PRODUCT'].includes(code)) throw e;
+        const invIds = [...idMap.values()].filter((a) => a.type === 'investment').map((a) => a.id);
+        if (invIds.length) {
+          db.prepare(`DELETE FROM holdings WHERE account_id IN (${invIds.map(() => '?').join(',')})`).run(...invIds);
+        }
+        const insHold = db.prepare(`INSERT OR REPLACE INTO holdings (account_id, security_id, quantity, value, cost_basis, currency, unvested_quantity, unvested_value) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
+        const byAccount = new Map();
+        for (const h of data.holdings) {
+          const acct = idMap.get(h.account_id);
+          if (!acct) continue;
+          if (!byAccount.has(acct.id)) byAccount.set(acct.id, { rows: [], balance: balanceOf.get(h.account_id) ?? null, currency: acct.currency || 'USD' });
+          byAccount.get(acct.id).rows.push(h);
+        }
+        for (const [acctId, { rows, balance, currency }] of byAccount) {
+          for (const p of foldHoldings(rows, { balance, currency })) {
+            insHold.run(acctId, p.security_id, p.quantity, p.value, p.cost_basis, p.currency, p.unvested_quantity, p.unvested_value);
+          }
+        }
+      })();
+    } catch (e) {
+      const code = e?.response?.data?.error_code;
+      if (code && !['PRODUCTS_NOT_SUPPORTED', 'PRODUCT_NOT_READY', 'NO_INVESTMENT_ACCOUNTS', 'INVALID_PRODUCT'].includes(code)) throw e;
+    }
   }
 
   // 4. Investment transactions — the raw material for reconstructing pre-FinStore
-  // history. Billed per account/month, so only fetched for items that hold
-  // investment accounts.
-  const hasInvestments = [...idMap.values()].some((a) => a.type === 'investment');
+  // history. Only fetched for items that hold investment accounts with the
+  // investments product granted.
   // Whether this item's investment history has arrived (or never will): a new
   // link answers PRODUCT_NOT_READY for a while. relink.js waits on it.
-  let investmentsReady = !hasInvestments;
-  if (hasInvestments) {
+  let investmentsReady = !investmentsGranted;
+  if (investmentsGranted) {
     try {
       const end = today();
       const start = addDays(end, -730);
@@ -371,7 +393,7 @@ export async function syncItem(item) {
         });
         total = data.total_investment_transactions;
         for (const s of data.securities) {
-          upsertSec.run(s.security_id, s.ticker_symbol, s.name, s.type, s.close_price, s.iso_currency_code || 'USD');
+          upsertSec.run(s.security_id, s.ticker_symbol, s.name, s.type, s.close_price, currencyOf(s, 'USD'));
         }
         for (const t of data.investment_transactions) {
           const acct = idMap.get(t.account_id);
@@ -388,7 +410,7 @@ export async function syncItem(item) {
             amount: t.amount,
             fees: t.fees,
             name: t.name,
-            currency: t.iso_currency_code || 'USD',
+            currency: currencyOf(t, acct.currency || 'USD'),
           });
         }
         if (!data.investment_transactions.length) break;
@@ -405,7 +427,7 @@ export async function syncItem(item) {
   // 5. Liabilities: rates, minimums and due dates for cards and loans, from
   // items that were granted the product. Never fails the sync; a bank that
   // doesn't offer it is recorded as such (liabilities.js).
-  await syncLiabilities(plaid, item, idMap);
+  await syncLiabilities(plaid, item, idMap, itemMeta);
 
   db.prepare(`UPDATE items SET last_sync = datetime('now') WHERE id = ?`).run(item.id);
   return { historyStatus, investmentsReady };
@@ -577,20 +599,27 @@ export function backfillBalanceHistory({ accountIds = null } = {}) {
   const accounts = db.prepare(`SELECT id, type FROM accounts WHERE type IN ('depository', 'credit')`).all()
     .filter((a) => !accountIds || accountIds.includes(a.id));
   const insert = db.prepare(`INSERT OR IGNORE INTO balance_snapshots (account_id, date, balance, source) VALUES (?, ?, ?, 'reconstructed')`);
+  const clearReconstructed = db.prepare(`DELETE FROM balance_snapshots WHERE account_id = ? AND source = 'reconstructed'`);
   let written = 0;
   for (const a of accounts) {
-    const anchor = db.prepare('SELECT date, balance FROM balance_snapshots WHERE account_id = ? ORDER BY date LIMIT 1').get(a.id);
+    const anchor = db.prepare(`SELECT date, balance FROM balance_snapshots WHERE account_id = ? AND source != 'reconstructed' ORDER BY date LIMIT 1`).get(a.id);
     if (!anchor) continue;
     const days = db.prepare(`
       SELECT date, SUM(amount) AS total FROM transactions
       WHERE account_id = ? AND pending = 0 AND date <= ? AND split_of IS NULL
       GROUP BY date`).all(a.id, anchor.date); // a split's parts are pieces of a row already counted
-    if (!days.length) continue;
+    if (!days.length) {
+      clearReconstructed.run(a.id);
+      continue;
+    }
     const byDate = new Map(days.map((t) => [t.date, t.total]));
     const earliest = days.reduce((m, t) => (t.date < m ? t.date : m), anchor.date);
 
     let bal = anchor.balance;
     const walk = db.transaction(() => {
+      // Rebuild reconstructed days from scratch so newly arrived historical or
+      // pending→posted transactions replace stale estimates cleanly.
+      clearReconstructed.run(a.id);
       let dateStr = anchor.date;
       while (dateStr >= earliest) {
         // Un-apply this day's flows to get the previous day's closing balance.

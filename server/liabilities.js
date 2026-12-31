@@ -242,13 +242,13 @@ export function storeLiabilities(itemId, idMap, liabilities) {
  * "not available for this bank", recorded quietly. A product still being
  * prepared, or a passing outage, keeps what was fetched last time.
  */
-export async function syncLiabilities(plaid, item, idMap) {
+export async function syncLiabilities(plaid, item, idMap, prefetchedItem = null) {
   if (!debtIdsOf(idMap).length) return null;
   try {
     // /item/get is free; /liabilities/get on an item linked without the
     // product would add it (and bill it), so it is only asked of items that
     // already have it.
-    const { data: itemData } = await plaid.itemGet({ access_token: item.access_token });
+    const itemData = prefetchedItem || (await plaid.itemGet({ access_token: item.access_token })).data;
     const it = itemData?.item || {};
     const granted = [...(it.products || []), ...(it.billed_products || [])].includes('liabilities');
     if (!granted) {
