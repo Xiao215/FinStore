@@ -4,17 +4,11 @@
 // Every test builds its own accounts in one shared empty database, in its own
 // currency, so no test sees another's rows.
 
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
+import { setupTestEnv } from './helpers/env.mjs';
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'finstore-bugbash-ledger-'));
-process.env.FINSTORE_DB_DIR = dir;
-process.env.PLAID_CLIENT_ID = '';
-process.env.PLAID_SECRET = '';
-process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
+setupTestEnv({ prefix: 'finstore-bugbash-ledger-' });
 
 const { default: db } = await import('../server/db.js');
 const { applyAllRules } = await import('../server/rules.js');
@@ -87,18 +81,21 @@ test('the last day of a short month projects nothing still to come', () => {
 });
 
 test('rows dated after today are not this month\'s spending yet', () => {
-  const cur = 'SEK';
-  const a = account({ currency: cur });
-  const t = today();
-  spend(a, cur, t, 40);
-  const later = addDays(t, 1);
-  // Only meaningful while tomorrow is still this month.
-  if (later.slice(0, 7) !== t.slice(0, 7)) return;
-  spend(a, cur, later, 900);
-  applyAllRules();
-  const month = spendingMonth(t.slice(0, 7));
-  assert.equal(month.totals.find((r) => r.currency === cur).spend, 40);
-  assert.equal(monthReview({ month: t.slice(0, 7), currency: cur }).spend, 40);
+  mock.timers.enable({ apis: ['Date'], now: new Date('2026-06-15T12:00:00Z') });
+  try {
+    const cur = 'SEK';
+    const a = account({ currency: cur });
+    const t = today();
+    assert.equal(t, '2026-06-15');
+    spend(a, cur, t, 40);
+    spend(a, cur, '2026-06-16', 900);
+    applyAllRules();
+    const month = spendingMonth('2026-06');
+    assert.equal(month.totals.find((r) => r.currency === cur).spend, 40);
+    assert.equal(monthReview({ month: '2026-06', currency: cur }).spend, 40);
+  } finally {
+    mock.timers.reset();
+  }
 });
 
 test('goals refuse bad input instead of storing it', () => {

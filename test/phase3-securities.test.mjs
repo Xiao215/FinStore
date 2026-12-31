@@ -24,6 +24,7 @@ import http from 'node:http';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'finstore-phase3c-'));
 process.env.FINSTORE_DB_DIR = dir;
+process.env.FINSTORE_KEYS_FILE = path.join(dir, 'keys.env');
 process.env.PLAID_CLIENT_ID = '';
 process.env.PLAID_SECRET = '';
 

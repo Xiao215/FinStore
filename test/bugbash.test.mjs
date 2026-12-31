@@ -4,14 +4,9 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
+import { setupTestEnv } from './helpers/env.mjs';
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'finstore-bugbash-'));
-process.env.FINSTORE_DB_DIR = dir;
-process.env.PLAID_CLIENT_ID = '';
-process.env.PLAID_SECRET = '';
+setupTestEnv({ prefix: 'finstore-bugbash-' });
 
 const { seedDemo } = await import('../server/demo.js');
 const { default: db } = await import('../server/db.js');

@@ -24,6 +24,7 @@ import path from 'node:path';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'finstore-flows-'));
 process.env.FINSTORE_DB_DIR = dir;
+process.env.FINSTORE_KEYS_FILE = path.join(dir, 'keys.env');
 process.env.PLAID_CLIENT_ID = '';
 process.env.PLAID_SECRET = '';
 

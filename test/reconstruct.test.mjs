@@ -7,20 +7,15 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
+import { setupTestEnv } from './helpers/env.mjs';
+import { createItem } from './helpers/fixtures.mjs';
 
-process.env.FINSTORE_DB_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'finstore-recon-test-'));
-process.env.PLAID_CLIENT_ID = '';
-process.env.PLAID_SECRET = '';
+setupTestEnv({ prefix: 'finstore-recon-test-' });
 
-const { seedDemo } = await import('../server/demo.js');
 const { default: db } = await import('../server/db.js');
 const { unitDeltasByDate } = await import('../server/reconstruct.js');
-seedDemo();
 
-const item = db.prepare('SELECT id FROM items LIMIT 1').get().id;
+const item = createItem(db, { institutionName: 'Broker' });
 let n = 0;
 function account(name) {
   return Number(db.prepare(`INSERT INTO accounts (item_id, plaid_account_id, name, type, subtype, currency, balance_current)

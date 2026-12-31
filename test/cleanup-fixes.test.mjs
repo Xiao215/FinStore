@@ -47,27 +47,28 @@ test('debt_overdue maps to the debt notification category', () => {
 
 test('GET /api/investments excludes closed and out-of-net-worth accounts', async () => {
   const srv = await listen(investmentsRouter);
+  let targetId = null;
   try {
     const before = await srv.req('GET', '/api/investments');
     assert.equal(before.status, 200);
     const target = before.body.accounts.find((a) => a.currency === 'USD' && a.holdingsCount > 0);
     assert.ok(target);
+    targetId = target.id;
 
     const beforeUsd = before.body.totals.find((t) => t.currency === 'USD').value;
 
-    db.prepare('UPDATE accounts SET include_in_net_worth = 0 WHERE id = ?').run(target.id);
+    db.prepare('UPDATE accounts SET include_in_net_worth = 0 WHERE id = ?').run(targetId);
     const excluded = await srv.req('GET', '/api/investments');
-    assert.equal(excluded.body.accounts.some((a) => a.id === target.id), false);
-    assert.equal(excluded.body.rows.some((h) => h.account_id === target.id), false);
+    assert.equal(excluded.body.accounts.some((a) => a.id === targetId), false);
+    assert.equal(excluded.body.rows.some((h) => h.account_id === targetId), false);
     assert.ok(excluded.body.totals.find((t) => t.currency === 'USD').value < beforeUsd);
 
-    db.prepare("UPDATE accounts SET include_in_net_worth = 1, closed_at = '2026-01-15' WHERE id = ?").run(target.id);
+    db.prepare("UPDATE accounts SET include_in_net_worth = 1, closed_at = '2026-01-15' WHERE id = ?").run(targetId);
     const closed = await srv.req('GET', '/api/investments');
-    assert.equal(closed.body.accounts.some((a) => a.id === target.id), false);
-    assert.equal(closed.body.rows.some((h) => h.account_id === target.id), false);
-
-    db.prepare('UPDATE accounts SET closed_at = NULL WHERE id = ?').run(target.id);
+    assert.equal(closed.body.accounts.some((a) => a.id === targetId), false);
+    assert.equal(closed.body.rows.some((h) => h.account_id === targetId), false);
   } finally {
+    if (targetId != null) db.prepare('UPDATE accounts SET include_in_net_worth = 1, closed_at = NULL WHERE id = ?').run(targetId);
     await srv.close();
   }
 });

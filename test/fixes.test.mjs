@@ -20,6 +20,7 @@ import path from 'node:path';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'finstore-fixes-'));
 process.env.FINSTORE_DB_DIR = dir;
+process.env.FINSTORE_KEYS_FILE = path.join(dir, 'keys.env');
 process.env.PLAID_CLIENT_ID = '';
 process.env.PLAID_SECRET = '';
 
@@ -141,9 +142,9 @@ test('a fund is described by what it holds, not by what its siblings hold', () =
 
   // The demo's Canadian side is the case that was reported live.
   const cad = P.portfolioAnalysis({ currency: 'CAD' });
-  if (cad.available && cad.concentration.top.label === 'VEQT.TO') {
-    assert.equal(cad.concentration.top.tracks, 'global stocks');
-  }
+  assert.equal(cad.available, true);
+  assert.equal(cad.concentration.top.label, 'VEQT.TO');
+  assert.equal(cad.concentration.top.tracks, 'global stocks');
 });
 
 test('the denominator every share here is measured against is named', () => {

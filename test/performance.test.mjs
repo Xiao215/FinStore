@@ -25,6 +25,7 @@ mock.timers.enable({ apis: ['Date'], now: new Date('2026-10-15T17:00:00Z') });
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'finstore-test-'));
 process.env.FINSTORE_DB_DIR = dir;
+process.env.FINSTORE_KEYS_FILE = path.join(dir, 'keys.env');
 process.env.PLAID_CLIENT_ID = '';
 process.env.PLAID_SECRET = '';
 
@@ -395,8 +396,8 @@ test('a full rebalance lands on target, sells in sheltered accounts first and sa
     // Roth and the HSA are drawn on before the brokerage is touched.
     const us = sells.find((t) => t.key === 'us_equity');
     const firstTaxable = us.legs.findIndex((l) => !l.sheltered);
-    if (firstTaxable !== -1) assert.ok(us.legs.slice(firstTaxable).every((l) => !l.sheltered));
     assert.ok(us.legs[0].sheltered);
+    assert.ok(firstTaxable === -1 || us.legs.slice(firstTaxable).every((l) => !l.sheltered));
     // Every leg nets to zero per account: sells fund buys in the same account.
     const net = new Map();
     for (const t of r.trades) for (const l of t.legs) {

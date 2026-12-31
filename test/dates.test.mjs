@@ -20,7 +20,7 @@ function inZone(tz, body) {
   try {
     const script = `const A = await import(${JSON.stringify(analytics)});\n${body}`;
     const out = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
-      env: { ...process.env, TZ: tz, FINSTORE_DB_DIR: dir, PLAID_CLIENT_ID: '', PLAID_SECRET: '' },
+      env: { ...process.env, TZ: tz, FINSTORE_DB_DIR: dir, FINSTORE_KEYS_FILE: path.join(dir, 'keys.env'), PLAID_CLIENT_ID: '', PLAID_SECRET: '' },
       encoding: 'utf8',
     });
     return JSON.parse(out);
@@ -39,9 +39,11 @@ const CASES = `console.log(JSON.stringify({
   evening: A.localDate(new Date('2026-10-01T02:00:00Z')),
 }));`;
 
+const results = new Map();
 for (const tz of ['Pacific/Auckland', 'Pacific/Kiritimati', 'America/Los_Angeles', 'UTC']) {
   test(`day arithmetic does not slip a day in ${tz}`, () => {
     const r = inZone(tz, CASES);
+    results.set(tz, r);
     assert.equal(r.back40, '2027-01-20', 'forty days before the RRSP deadline is the 20th, everywhere');
     assert.equal(r.forward, '2026-01-11');
     assert.equal(r.overYear, '2027-01-01');
@@ -54,6 +56,8 @@ for (const tz of ['Pacific/Auckland', 'Pacific/Kiritimati', 'America/Los_Angeles
 test('"today" is the local calendar day, not the UTC one', () => {
   // 7pm on September 30 in California is already October 1 in UTC. A sync, a
   // month boundary or a bill due "today" must land on the 30th.
-  assert.equal(inZone('America/Los_Angeles', CASES).evening, '2026-09-30');
-  assert.equal(inZone('Pacific/Auckland', CASES).evening, '2026-10-01');
+  const la = results.get('America/Los_Angeles') ?? inZone('America/Los_Angeles', CASES);
+  const ak = results.get('Pacific/Auckland') ?? inZone('Pacific/Auckland', CASES);
+  assert.equal(la.evening, '2026-09-30');
+  assert.equal(ak.evening, '2026-10-01');
 });

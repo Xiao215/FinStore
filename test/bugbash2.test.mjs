@@ -13,6 +13,7 @@ import path from 'node:path';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'finstore-bugbash2-'));
 process.env.FINSTORE_DB_DIR = dir;
+process.env.FINSTORE_KEYS_FILE = path.join(dir, 'keys.env');
 process.env.PLAID_CLIENT_ID = '';
 process.env.PLAID_SECRET = '';
 process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));

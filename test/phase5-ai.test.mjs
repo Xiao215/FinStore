@@ -7,16 +7,11 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
-import path from 'node:path';
 import express from 'express';
+import { setupTestEnv } from './helpers/env.mjs';
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'finstore-phase5-ai-'));
-process.env.FINSTORE_DB_DIR = dir;
-process.env.PLAID_CLIENT_ID = '';
-process.env.PLAID_SECRET = '';
+setupTestEnv({ prefix: 'finstore-phase5-ai-' });
 
 const { seedDemo } = await import('../server/demo.js');
 const { default: db } = await import('../server/db.js');
@@ -54,11 +49,13 @@ const model = http.createServer((req, res) => {
   });
 });
 await new Promise((r) => model.listen(0, '127.0.0.1', r));
+model.keepAliveTimeout = 60_000;
 const BASE = `http://127.0.0.1:${model.address().port}/v1`;
 
 const app = express();
 app.use(express.json());
 const api = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
+api.keepAliveTimeout = 60_000;
 const API = `http://127.0.0.1:${api.address().port}`;
 AI.registerAiRoutes(app, { port: api.address().port });
 test.after(() => { model.close(); api.close(); });

@@ -9,16 +9,11 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
-import path from 'node:path';
 import express from 'express';
+import { setupTestEnv } from './helpers/env.mjs';
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'finstore-ai-test-'));
-process.env.FINSTORE_DB_DIR = dir;
-process.env.PLAID_CLIENT_ID = '';
-process.env.PLAID_SECRET = '';
+setupTestEnv({ prefix: 'finstore-ai-test-' });
 
 const { seedDemo } = await import('../server/demo.js');
 const { default: db } = await import('../server/db.js');

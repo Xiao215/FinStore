@@ -24,14 +24,9 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
+import { setupTestEnv } from './helpers/env.mjs';
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'finstore-test-'));
-process.env.FINSTORE_DB_DIR = dir;
-process.env.PLAID_CLIENT_ID = '';
-process.env.PLAID_SECRET = '';
+setupTestEnv({ prefix: 'finstore-reg-test-' });
 
 const { seedDemo } = await import('../server/demo.js');
 const A = await import('../server/analytics.js');
@@ -40,8 +35,6 @@ const Reg = await import('../server/registered.js');
 const db = (await import('../server/db.js')).default;
 
 seedDemo();
-
-process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
 
 const YEAR = Number(A.today().slice(0, 4));
 const bucket = (st, key) => st.buckets.find((b) => b.key === key);
@@ -115,15 +108,20 @@ test('an account with no transaction history reports room used as unknown, not z
 
 test('with no CRA figure entered, TFSA room is the accumulated total labelled as an upper bound', () => {
   clear();
-  const b = bucket(Reg.registeredStatus(), 'tfsa');
-  assert.equal(b.limitBasis, 'accumulated');
-  assert.equal(b.upperBound, true, 'it is a ceiling, never presented as the answer');
-  assert.equal(b.unknown, false, 'but it is a number, so it is shown');
-  // 2009-2026 inclusive: 5000x4 + 5500x2 + 10000 + 5500x3 + 6000x4 + 6500 + 7000x3.
-  if (YEAR === 2026) assert.equal(b.limit, 109000);
-  assert.equal(b.annualLimit, 7000, `the ${YEAR} annual amount`);
-  assert.ok(b.caveats.some((c) => /resident and 18 or older/.test(c)), 'the assumptions are stated, not buried');
-  assert.match(b.whereToLook, /CRA My Account/, 'and it names where the real figure lives');
+  Reg.saveConfig({ year: 2026 });
+  try {
+    const b = bucket(Reg.registeredStatus(), 'tfsa');
+    assert.equal(b.limitBasis, 'accumulated');
+    assert.equal(b.upperBound, true, 'it is a ceiling, never presented as the answer');
+    assert.equal(b.unknown, false, 'but it is a number, so it is shown');
+    // 2009-2026 inclusive: 5000x4 + 5500x2 + 10000 + 5500x3 + 6000x4 + 6500 + 7000x3.
+    assert.equal(b.limit, 109000);
+    assert.equal(b.annualLimit, 7000, 'the 2026 annual amount');
+    assert.ok(b.caveats.some((c) => /resident and 18 or older/.test(c)), 'the assumptions are stated, not buried');
+    assert.match(b.whereToLook, /CRA My Account/, 'and it names where the real figure lives');
+  } finally {
+    Reg.saveConfig({ year: YEAR });
+  }
 });
 
 test('RRSP and FHSA say they do not know, and name the line to copy', () => {
@@ -285,22 +283,24 @@ test('a TFSA withdrawal is room that returns in January, not room you have now',
 });
 
 test('the published figures carry the year they were checked for', () => {
-  const st = Reg.registeredStatus();
-  assert.equal(st.currency, 'CAD');
-  assert.ok(st.limitsVerifiedThrough >= 2026);
-  assert.equal(st.limitsVerified, YEAR <= st.limitsVerifiedThrough);
-  if (YEAR === 2026) {
+  Reg.saveConfig({ year: 2026 });
+  try {
+    const st = Reg.registeredStatus();
+    assert.equal(st.currency, 'CAD');
+    assert.ok(st.limitsVerifiedThrough >= 2026);
+    assert.equal(st.limitsVerified, true);
     assert.equal(st.tfsaAnnualLimit, 7000);
     assert.equal(st.rrspDollarMax, 33810);
+    assert.equal(st.rrspRate, 0.18);
+    // A year past what has been verified is said out loud rather than guessed at.
+    const ahead = Reg.saveConfig({ year: st.limitsVerifiedThrough + 1 });
+    const future = Reg.registeredStatus();
+    assert.equal(future.limitsVerified, false);
+    assert.ok(future.buckets.every((b) => b.caveats.some((c) => /last checked for/.test(c))));
+    assert.equal(ahead.year, st.limitsVerifiedThrough + 1);
+  } finally {
+    Reg.saveConfig({ year: YEAR });
   }
-  assert.equal(st.rrspRate, 0.18);
-  // A year past what has been verified is said out loud rather than guessed at.
-  const ahead = Reg.saveConfig({ year: st.limitsVerifiedThrough + 1 });
-  const future = Reg.registeredStatus();
-  assert.equal(future.limitsVerified, false);
-  assert.ok(future.buckets.every((b) => b.caveats.some((c) => /last checked for/.test(c))));
-  assert.equal(ahead.year, st.limitsVerifiedThrough + 1);
-  Reg.saveConfig({ year: YEAR });
 });
 
 test('no CAD registered accounts is an empty state, not an empty grid', () => {

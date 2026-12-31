@@ -67,8 +67,12 @@ test.before(async () => {
   });
 });
 
-test.after(() => {
-  server?.kill();
+test.after(async () => {
+  if (server && server.exitCode === null) {
+    const exited = new Promise((r) => server.once('exit', r));
+    server.kill();
+    await exited;
+  }
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
