@@ -111,7 +111,7 @@ function ContributionsChart({ series, currency, height = 230 }) {
     return (
       <g key="end" style={{ pointerEvents: 'none' }}>
         <circle cx={cx} cy={cy} r={4} fill={color} stroke={pal.surface} strokeWidth={2} />
-        <text x={cx + 9} y={cy + 4} fill={pal.ink2} fontSize={11} fontWeight={600}>{fmtCompact(series[last].value, currency)}</text>
+        <text className="money" x={cx + 9} y={cy + 4} fill={pal.ink2} fontSize={11} fontWeight={600}>{fmtCompact(series[last].value, currency)}</text>
       </g>
     );
   };
@@ -545,11 +545,7 @@ export function TargetAllocation({ currency, multi = false, refreshKey }) {
       </div>
 
       {editing ? (
-          <TargetEditor
-            data={typeof editing === 'string'
-              ? { ...data, targets: data.presets.find((p) => p.key === editing).targets, preset: editing }
-              : data}
-            multi={multi} onSaved={saved} onCancel={() => setEditing(false)} />
+          <TargetEditor data={data} multi={multi} onSaved={saved} onCancel={() => setEditing(false)} />
         ) : (
           <>
             {data.rows.map((r) => (

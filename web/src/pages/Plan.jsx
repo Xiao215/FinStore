@@ -53,7 +53,7 @@ export default function Plan({ refreshKey, status, features: given, currency, ar
           <RoomFindings refreshKey={refreshKey} onNavigate={onNavigate} />
           {/* US room for a US filer, Canadian room for a Canadian one, whatever
               currency their accounts are in. */}
-          {features.usRetirement && <Retirement key={`r-${refreshKey}`} />}
+          {features.usRetirement && <Retirement key={`r-${refreshKey}`} onDataChanged={onDataChanged} />}
           {features.caRegistered && <RegisteredRoom key={`cra-${refreshKey}`} refreshKey={refreshKey} onDataChanged={onDataChanged} />}
           {!hasRoom && (
             <div className="card">

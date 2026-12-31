@@ -47,12 +47,14 @@ export async function fetchTransactions(filter, count = TX_PAGE, more = null) {
 // else changed appends instead of starting over.
 export function makeTxLoader() {
   const last = { current: null };
+  let seq = 0;
   return (filter, count, version) => {
+    const mine = ++seq;
     const key = JSON.stringify(filter);
     const prev = last.current;
     const more = prev && prev.key === key && prev.version === version && count > prev.data.rows.length ? prev.data : null;
     return fetchTransactions(filter, count, more).then((data) => {
-      last.current = { key, version, data };
+      if (mine === seq) last.current = { key, version, data };
       return data;
     });
   };

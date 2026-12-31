@@ -121,4 +121,8 @@
 @media (max-width: 640px) {
   .pal-backdrop { padding-top: 6vh; }
   .pal { max-height: 80vh; }
+  .pal-foot { display: none; }
+}
+@media (hover: none) {
+  .pal-foot { display: none; }
 }

@@ -208,4 +208,7 @@
   .tax-date { grid-template-columns: 56px 1fr; }
   .tax-when { grid-column: 2; }
   .tax-sec-body { padding-left: 4px; }
+  .tax .acct-row { flex-wrap: wrap; gap: 8px; }
+  .tax .money-input { width: 132px !important; }
+  .tax .pct-input { width: 108px !important; }
 }

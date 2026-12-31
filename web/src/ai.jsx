@@ -4,6 +4,7 @@ import { api, catLabel } from './api.js';
 import Select from './select.jsx';
 import { IconSpark, IconSearch, IconChevron, IconPlus, IconClose, IconEye, IconSend, IconStop } from './icons.jsx';
 import { Prose, AnswerExtras, AnswerActions } from './aianswer.jsx';
+import { parseUtc } from './ui.jsx';
 import './ai.css';
 
 // The AI features' half of the UI. Everything here talks to server/ai.js, which
@@ -61,6 +62,11 @@ function destinationNote(url) {
 // transform, which would otherwise become this overlay's containing block.
 function SendPreview({ feature, preview, onSend, onCancel }) {
   const [remember, setRemember] = useState(true);
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); onCancel(); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onCancel]);
   return createPortal(
     <div className="ai-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onCancel(); }}>
       <div className="ai-modal" role="dialog" aria-modal="true" aria-label="What will be sent">
@@ -413,8 +419,8 @@ export function AiPanel({ open, onClose, seed, context, onNavigate, onThread }) 
   const last = turns[turns.length - 1];
   const empty = !turns.length && !pending;
   const statusLine = !cfg ? 'Checking…'
-    : !cfg.enabled ? 'Off: turn AI on in Settings'
-      : !askOn ? 'Ask is off in Settings → AI'
+    : !cfg.enabled ? 'Off: turn AI on in Accounts & data → Preferences'
+      : !askOn ? 'Ask is off in Accounts & data → Preferences'
         : !status ? 'Checking the model…'
           : status.state === 'unreachable' ? 'Can’t reach the model'
             : `Ready · ${modelName(cfg.askModel)}`;
@@ -438,14 +444,14 @@ export function AiPanel({ open, onClose, seed, context, onNavigate, onThread }) 
         <div className="ai-chat">
           {cfg && !cfg.enabled && (
             <div className="ai-note">
-              <p>AI is off. Turn it on in Settings to ask questions about your money in plain words.</p>
-              <button className="btn" onClick={() => { onClose(); onNavigate({ page: 'Accounts', params: { tab: 'preferences' } }); }}>Open Settings</button>
+              <p>AI is off. Turn it on in Accounts &amp; data → Preferences to ask questions about your money in plain words.</p>
+              <button className="btn" onClick={() => { onClose(); onNavigate({ page: 'Accounts', params: { tab: 'preferences' } }); }}>Open Preferences</button>
             </div>
           )}
           {cfg?.enabled && !askOn && (
             <div className="ai-note">
-              <p>Ask FinStore is off. Turn it on in Settings → AI.</p>
-              <button className="btn" onClick={() => { onClose(); onNavigate({ page: 'Accounts', params: { tab: 'preferences' } }); }}>Open Settings</button>
+              <p>Ask FinStore is off. Turn it on in Accounts &amp; data → Preferences.</p>
+              <button className="btn" onClick={() => { onClose(); onNavigate({ page: 'Accounts', params: { tab: 'preferences' } }); }}>Open Preferences</button>
             </div>
           )}
           {askOn && status?.state === 'unreachable' && <Unreachable status={status} onRetry={recheck} />}
@@ -546,11 +552,14 @@ export function MonthStory({ month, currency }) {
   const on = Boolean(cfg?.enabled && cfg.features?.story);
 
   useEffect(() => {
-    if (!on || !month) return;
+    if (!on || !month) return undefined;
+    let live = true;
+    setStory(null);
     setState({ status: 'loading' });
     api(`/ai/story?${new URLSearchParams(params)}`)
-      .then((r) => { setStory(r.story); setState({ status: 'ready' }); })
-      .catch(() => setState({ status: 'ready' }));
+      .then((r) => { if (live) { setStory(r.story); setState({ status: 'ready' }); } })
+      .catch(() => { if (live) setState({ status: 'ready' }); });
+    return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [on, month, currency]);
 
@@ -676,7 +685,6 @@ const pick = (v) => (MODELS.some((m) => m.value === v) ? v : 'claude-sonnet-5-5'
 const FEATURE_SWITCHES = [
   ['ask', 'Ask FinStore', null],
   ['review', 'Review suggestions', 'a suggested kind and category for rows in the review queue; you accept each one'],
-  ['categories', 'Category suggestions', null],
   ['story', 'The month in words', 'its figures are not checked'],
 ];
 
@@ -690,7 +698,7 @@ function LogEntry({ e }) {
         <span className={`ai-dot ${e.ok ? 'ok' : 'bad'}`} aria-label={e.ok ? 'succeeded' : 'failed'} />
         <span>{FEATURE_LABELS[e.feature] || e.feature}</span>
         <span className="hint">{e.model} · {(e.ms / 1000).toFixed(1)}s</span>
-        <span className="hint" style={{ marginLeft: 'auto' }}>{new Date(`${e.created_at}Z`).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
+        <span className="hint" style={{ marginLeft: 'auto' }}>{parseUtc(e.created_at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
       </button>
       {open && (
         <div className="ai-log-body">
@@ -835,7 +843,11 @@ export function AiCard() {
         <span style={{ fontSize: 13.5 }}>Log of everything sent</span>
         <span className="row" style={{ gap: 12 }}>
           {showLog && log?.length > 0 && (
-            <button className="link-btn danger" onClick={async () => { await api('/ai/log', { method: 'DELETE' }); loadLog(); }}>clear</button>
+            <button className="link-btn danger" onClick={async () => {
+              setErr(null);
+              try { await api('/ai/log', { method: 'DELETE' }); loadLog(); }
+              catch (e) { setErr(e.message); }
+            }}>clear</button>
           )}
           <button className="link-btn" onClick={() => setShowLog((v) => !v)}>{showLog ? 'hide' : 'show'}</button>
         </span>

@@ -188,9 +188,10 @@ export default function PortfolioDepth({ currency, refreshKey }) {
 
   useEffect(() => {
     // `live` keeps a slow answer for the currency just left from landing
-    // after the one just picked.
+    // after the one just picked. Clear stale data whenever currency changes so
+    // USD figures never flash under a C$ symbol.
     let live = true;
-    if (!edits) setData(null);
+    setData((prev) => (prev && prev.currency === currency ? prev : null));
     setError(null);
     api(`/portfolio?currency=${encodeURIComponent(currency)}`)
       .then((d) => { if (live) setData(d); })

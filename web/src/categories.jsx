@@ -80,7 +80,7 @@ function CategoryRow({ c, parentLabel, onChanged }) {
       {editing ? (
         <span className="row" style={{ gap: 8 }}>
           <input type="text" value={label} maxLength={40} onChange={(e) => setLabel(e.target.value)} aria-label="Category name"
-            onKeyDown={(e) => { if (e.key === 'Enter') rename(); if (e.key === 'Escape') setEditing(false); }} />
+            onKeyDown={(e) => { if (e.key === 'Enter') rename(); if (e.key === 'Escape') { setEditing(false); setLabel(c.label); } }} />
           <button className="btn small primary" onClick={rename}>Save</button>
           <button className="link-btn" onClick={() => { setEditing(false); setLabel(c.label); }}>cancel</button>
         </span>

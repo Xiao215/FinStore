@@ -1,27 +1,28 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, setServerToday } from './api.js';
-import Home from './pages/Home.jsx';
-import Month from './pages/Month.jsx';
-import Transactions from './pages/Transactions.jsx';
-import Wealth from './pages/Wealth.jsx';
-import Plan from './pages/Plan.jsx';
-import Accounts from './pages/Accounts.jsx';
-import Setup from './pages/Setup.jsx';
-import Login from './pages/Login.jsx';
 import {
   IconHome, IconCalendar, IconList, IconTrend, IconTarget, IconUser, IconSearch, IconSync,
-  IconEye, IconEyeOff, IconArrow, LogoMark,
+  IconEye, IconEyeOff, IconArrow, IconSpark, LogoMark,
 } from './icons.jsx';
 import CommandPalette, { usePaletteHotkey } from './palette.jsx';
 import { resolveRoute, toUrl, fromUrl } from './routes.js';
 import { ToastProvider } from './toast.jsx';
 import { TxDrawerProvider } from './drawer.jsx';
-import { fmtAgo, fmtDateShort, setPrivacyMode } from './ui.jsx';
+import { fmtAgo, fmtDateShort, setPrivacyMode, Loading } from './ui.jsx';
 import { NotificationBell, NotificationSettings } from './notifications.jsx';
 import { useProfile, ProfilePrompt, fallbackFeatures } from './profile.jsx';
 import { loadCategories } from './categories.jsx';
 import { AiPanel } from './ai.jsx';
 import { describeView } from './aicontext.js';
+
+const Home = lazy(() => import('./pages/Home.jsx'));
+const Month = lazy(() => import('./pages/Month.jsx'));
+const Transactions = lazy(() => import('./pages/Transactions.jsx'));
+const Wealth = lazy(() => import('./pages/Wealth.jsx'));
+const Plan = lazy(() => import('./pages/Plan.jsx'));
+const Accounts = lazy(() => import('./pages/Accounts.jsx'));
+const Setup = lazy(() => import('./pages/Setup.jsx'));
+const Login = lazy(() => import('./pages/Login.jsx'));
 
 const PAGES = { Home, Month, Transactions, Wealth, Plan, Accounts };
 
@@ -136,6 +137,7 @@ export default function App() {
   // The panel's latest question, so search can offer "Continue".
   const [aiThread, setAiThread] = useState(null);
   const openAi = useCallback((question) => {
+    setPaletteOpen(false);
     if (question) setAiSeed((s) => ({ question, n: (s?.n || 0) + 1 }));
     setAiOpen(true);
   }, []);
@@ -273,7 +275,13 @@ export default function App() {
   // Logged out = keys removed, data kept. The app is a login screen and nothing
   // else: no nav, no data, until the same keys come back.
   if (status.loggedOut) {
-    return <ToastProvider><Login publicUrl={status.deployment?.publicUrl} onLoggedIn={() => { setRefreshKey((k) => k + 1); go('Home'); }} /></ToastProvider>;
+    return (
+      <ToastProvider>
+        <Suspense fallback={<Loading />}>
+          <Login publicUrl={status.deployment?.publicUrl} onLoggedIn={() => { setRefreshKey((k) => k + 1); go('Home'); }} />
+        </Suspense>
+      </ToastProvider>
+    );
   }
 
   const Page = PAGES[page];
@@ -288,10 +296,10 @@ export default function App() {
     <ToastProvider>
       <TxDrawerProvider onNavigate={go} onDataChanged={dataChanged} refreshKey={refreshKey}>
         <div className="app">
-          <nav className="sidebar">
+          <nav className="sidebar" aria-label="Primary navigation">
             <div className="wordmark-row">
               <div className="wordmark"><LogoMark size={26} /><span>FinStore<i className="dot">.</i></span></div>
-              {!phone && <NotificationBell onNavigate={go} />}
+              {!phone && !showSetup && <NotificationBell onNavigate={go} />}
             </div>
             {/* One door for finding and asking. The palette is the fastest route
                 to anything, and it is where a question starts: it hands the
@@ -323,7 +331,7 @@ export default function App() {
               <div className="dock-row">
                 <SyncStatus status={status} onSynced={dataChanged} />
                 <button className={`icon-btn privacy-btn${privacy ? ' on' : ''}`} onClick={() => setPrivacy((v) => !v)}
-                  aria-pressed={privacy} title={privacy ? 'Show amounts' : 'Hide amounts (for screen sharing)'}>
+                  aria-pressed={privacy} aria-label={privacy ? 'Show amounts' : 'Hide amounts'} title={privacy ? 'Show amounts' : 'Hide amounts (for screen sharing)'}>
                   {privacy ? <IconEyeOff size={15} /> : <IconEye size={15} />}
                 </button>
               </div>
@@ -353,21 +361,42 @@ export default function App() {
           </nav>
 
           <main className="main">
-            {/* Phones lose the sidebar, so the bell and sync ride along up here. */}
+            {/* Phones lose the sidebar, so sync, currency, privacy, ask, search and bell ride along up here. */}
             {phone && (
               <div className="mobile-top">
                 <div className="wordmark"><LogoMark size={22} /><span>FinStore<i className="dot">.</i></span></div>
                 <div className="row" style={{ gap: 2, flexWrap: 'nowrap' }}>
                   <SyncStatus status={status} onSynced={dataChanged} compact />
-                  <button className="mobile-icon" aria-label="Search or ask" onClick={() => setPaletteOpen(true)}>
-                    <IconSearch size={18} />
+                  {multiCurrency && (
+                    <button className="mobile-cur"
+                      aria-label={`Currency ${viewCurrency}, switch currency`}
+                      onClick={() => {
+                        const list = status.currencies || [];
+                        const next = list[(list.indexOf(viewCurrency) + 1) % list.length];
+                        if (next) setCurrency(next);
+                      }}>
+                      {viewCurrency}
+                    </button>
+                  )}
+                  <button className={`mobile-icon${privacy ? ' on' : ''}`}
+                    aria-pressed={privacy} aria-label={privacy ? 'Show amounts' : 'Hide amounts'}
+                    onClick={() => setPrivacy((v) => !v)}>
+                    {privacy ? <IconEyeOff size={17} /> : <IconEye size={17} />}
                   </button>
-                  <NotificationBell onNavigate={go} />
+                  <button className="mobile-icon" aria-label="Ask FinStore" onClick={() => openAi()}>
+                    <IconSpark size={17} />
+                  </button>
+                  <button className="mobile-icon" aria-label="Search or ask" onClick={() => setPaletteOpen(true)}>
+                    <IconSearch size={17} />
+                  </button>
+                  {!showSetup && <NotificationBell onNavigate={go} />}
                 </div>
               </div>
             )}
             {showSetup ? (
-              <Setup onConfigured={configured} onExplore={explore} publicUrl={status.deployment?.publicUrl} />
+              <Suspense fallback={<Loading />}>
+                <Setup onConfigured={configured} onExplore={explore} publicUrl={status.deployment?.publicUrl} />
+              </Suspense>
             ) : (
               <>
                 {/* Not-real data is said once, slimly, above the page — the
@@ -388,26 +417,28 @@ export default function App() {
                 {/* key: a new page rises in; a tab or month change on the same
                     page does not replay the entrance. */}
                 <div className="page-enter" key={page}>
-                  <Page
-                    refreshKey={refreshKey}
-                    status={status}
-                    features={features}
-                    profile={profileData ? profileData.profile : null}
-                    currency={viewCurrency}
-                    args={pageArgs}
-                    navSeq={navSeq}
-                    onNavigate={go}
-                    onDataChanged={dataChanged}
-                    slots={page === 'Accounts' ? { notifications: <NotificationSettings /> }
-                      // "A few things about you" belongs on Home, under its
-                      // title rather than above it.
-                      : page === 'Home' ? {
-                        prompt: (
-                          <ProfilePrompt data={profileData} onSaved={(d) => { setProfileData(d); dataChanged(); }} onDismissed={setProfileData}
-                            onEdit={() => go({ page: 'Accounts', params: { tab: 'preferences' } })} />
-                        ),
-                      } : undefined}
-                  />
+                  <Suspense fallback={<Loading />}>
+                    <Page
+                      refreshKey={refreshKey}
+                      status={status}
+                      features={features}
+                      profile={profileData ? profileData.profile : null}
+                      currency={viewCurrency}
+                      args={pageArgs}
+                      navSeq={navSeq}
+                      onNavigate={go}
+                      onDataChanged={dataChanged}
+                      slots={page === 'Accounts' ? { notifications: <NotificationSettings /> }
+                        // "A few things about you" belongs on Home, under its
+                        // title rather than above it.
+                        : page === 'Home' ? {
+                          prompt: (
+                            <ProfilePrompt data={profileData} onSaved={(d) => { setProfileData(d); dataChanged(); }} onDismissed={setProfileData}
+                              onEdit={() => go({ page: 'Accounts', params: { tab: 'preferences' } })} />
+                          ),
+                        } : undefined}
+                    />
+                  </Suspense>
                 </div>
               </>
             )}
@@ -415,9 +446,10 @@ export default function App() {
 
           {/* Phones get the same destinations as a tab bar, plus Accounts —
               there's no account card to reach it from at this width. */}
-          <nav className="tabbar">
+          <nav className="tabbar" aria-label="Mobile navigation">
             {[...NAV, { page: 'Accounts', icon: IconUser, short: 'Accounts' }].map(({ page: p, icon: NavIcon, short, label: navLabel }) => (
-              <button key={p} className={page === p && !showSetup ? 'active' : ''} onClick={() => navTo(p)}>
+              <button key={p} className={page === p && !showSetup ? 'active' : ''} onClick={() => navTo(p)}
+                aria-current={page === p && !showSetup ? 'page' : undefined}>
                 <NavIcon size={18} /><span>{short || navLabel || p}</span>
               </button>
             ))}

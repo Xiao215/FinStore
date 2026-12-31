@@ -316,14 +316,14 @@ button:focus-visible, a:focus-visible, [role='tab']:focus-visible {
 
 .danger-zone { border-color: color-mix(in srgb, var(--bad-text) 22%, var(--border)); }
 
-select, input[type='text'] {
+select, input[type='text'], input[type='password'] {
   font: inherit; font-size: 13px;
   background: var(--surface); color: var(--ink);
   border: 1px solid var(--border); border-radius: 10px; padding: 7px 12px;
   box-shadow: var(--shadow-1);
 }
-input[type='text'] { min-width: 220px; }
-input[type='text']:focus, select:focus {
+input[type='text'], input[type='password'] { min-width: 220px; }
+input[type='text']:focus, input[type='password']:focus, select:focus {
   outline: none;
   border-color: color-mix(in srgb, var(--brand) 55%, var(--border));
   box-shadow: 0 0 0 3px var(--accent-tint);
@@ -476,7 +476,8 @@ table.tx td.pos { color: var(--good-text); }
   padding: 4px; border-radius: 8px; flex-shrink: 0;
   transition: opacity 0.15s ease, background 0.15s ease;
 }
-.insight:hover .insight-x { opacity: 1; }
+.insight:hover .insight-x, .insight:focus-within .insight-x, .insight-x:focus-visible { opacity: 1; }
+@media (hover: none) { .insight-x { opacity: 0.7; } }
 .insight-x:hover { background: var(--wash); color: var(--ink); }
 .cur-tag {
   font-size: 10.5px; font-weight: 600; color: var(--muted);
@@ -563,15 +564,64 @@ table.tx td.pos { color: var(--good-text); }
 .field { display: flex; flex-direction: column; gap: 6px; }
 .field-label { font-size: 12px; color: var(--muted); }
 .field-hint { font-size: 11.5px; color: var(--muted); line-height: 1.5; }
-.field input[type='text'], .field input[type='date'] {
+.field input[type='text'], .field input[type='password'], .field input[type='date'] {
   font: inherit; font-size: 13px; color: var(--ink);
   background: var(--surface); border: 1px solid var(--border);
-  border-radius: 10px; padding: 7px 12px; box-shadow: var(--shadow-1); min-width: 0;
+  border-radius: 10px; padding: 8px 12px; box-shadow: var(--shadow-1); min-width: 0; width: 100%;
 }
 .field input:focus {
   outline: none; border-color: color-mix(in srgb, var(--brand) 55%, var(--border));
   box-shadow: 0 0 0 3px var(--accent-tint);
 }
+
+/* ---------- setup & key entry ---------- */
+.setup-steps { list-style: none; margin: 4px 0 0; padding: 0; }
+.setup-step {
+  display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 12px; align-items: start;
+  padding: 11px 0; border-bottom: 1px solid var(--grid);
+}
+.setup-step:last-child { border-bottom: 0; padding-bottom: 2px; }
+.setup-num {
+  width: 24px; height: 24px; border-radius: 50%;
+  display: grid; place-items: center;
+  font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums;
+  background: var(--accent-tint); color: var(--brand);
+  border: 1px solid color-mix(in srgb, var(--brand) 25%, transparent);
+}
+.setup-body { font-size: 13.5px; color: var(--ink-2); line-height: 1.55; }
+.setup-title { font-weight: 600; color: var(--ink); margin-bottom: 2px; }
+.setup-body a { color: var(--brand); text-decoration: underline; text-underline-offset: 3px; }
+.setup-warn {
+  margin-top: 6px; padding: 6px 10px; border-radius: 8px; font-size: 12.5px; line-height: 1.45;
+  color: var(--bad-text);
+  background: color-mix(in srgb, var(--bad-text) 7%, transparent);
+  border: 1px solid color-mix(in srgb, var(--bad-text) 20%, transparent);
+}
+.copy-box {
+  display: inline-flex; align-items: center; gap: 8px; max-width: 100%;
+  margin-top: 6px; padding: 5px 6px 5px 10px;
+  border-radius: 9px; border: 1px solid var(--border); background: var(--wash);
+}
+.copy-box code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px;
+  color: var(--ink); overflow-x: auto; white-space: nowrap;
+}
+.copy-btn {
+  display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
+  padding: 4px 9px; border-radius: 7px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--ink-2); font: inherit; font-size: 12px; cursor: pointer;
+}
+.copy-btn:hover { color: var(--ink); background: var(--wash); }
+.key-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+@media (max-width: 680px) { .key-grid { grid-template-columns: 1fr; } }
+.secret-wrap { position: relative; display: flex; align-items: center; }
+.secret-wrap input { padding-right: 36px; }
+.secret-eye {
+  position: absolute; right: 6px;
+  display: grid; place-items: center; width: 28px; height: 28px;
+  border: 0; border-radius: 7px; background: none; color: var(--muted); cursor: pointer;
+}
+.secret-eye:hover { color: var(--ink); background: var(--wash); }
 
 /* A category chip you can act on. It stays a chip — the affordance is the
    hover, not a button that shouts — and wears a gold underline when it holds a
@@ -739,7 +789,8 @@ button.acct-row.row-btn:hover { background: var(--wash); }
 /* Three futures side by side. The comparison is the feature, so they get equal
    width and identical typography — a "recommended" one styled louder would be
    advice, and which order someone can stick to isn't software's call. */
-.outcome-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); gap: 12px; margin-top: 14px; }
+.outcome-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+@media (max-width: 760px) { .outcome-row { grid-template-columns: 1fr; } }
 .outcome {
   background: var(--wash); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
 }

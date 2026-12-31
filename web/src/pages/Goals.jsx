@@ -27,7 +27,7 @@ function GoalCard({ g, onDelete, onEdit }) {
           {g.reached && <Chip tone="up">reached</Chip>}
           {!g.reached && g.deadline?.onTrack === true && <Chip tone="up">on track</Chip>}
           {!g.reached && g.deadline?.onTrack === false && <Chip tone="down">behind</Chip>}
-          <button className="icon-btn" title="Delete goal" onClick={() => onDelete(g)}><IconTrash size={14} /></button>
+          <button className="icon-btn" title="Delete goal" aria-label={`Delete ${g.name}`} onClick={() => onDelete(g)}><IconTrash size={14} /></button>
         </div>
       </div>
 
@@ -83,15 +83,24 @@ function GoalCard({ g, onDelete, onEdit }) {
 }
 
 function GoalForm({ kinds, accounts, currency, onCreate, onCancel }) {
-  const [f, setF] = useState({ name: '', kind: 'cash', target: '', target_date: '', account_id: '', manual_value: '' });
+  const [f, setF] = useState({
+    name: '', kind: 'cash', target: '', target_date: '',
+    account_id: accounts[0] ? String(accounts[0].id) : '', manual_value: '',
+  });
   const [err, setErr] = useState(null);
   const up = (k) => (v) => setF((s) => ({ ...s, [k]: v }));
 
   const submit = async () => {
     try {
       setErr(null);
+      if (!f.name.trim()) return setErr('Give the goal a name.');
+      if (f.target === '' || f.target == null || !Number.isFinite(Number(f.target))) {
+        return setErr('Enter a target amount.');
+      }
+      if (f.kind === 'account' && !f.account_id) return setErr('Choose an account to track.');
       await onCreate({
         ...f,
+        name: f.name.trim(),
         currency,
         target: Number(f.target),
         account_id: f.kind === 'account' ? Number(f.account_id) : null,
@@ -147,7 +156,13 @@ function GoalList({ currency }) {
 
   const [failed, setFailed] = useState(null);
   const load = () => api(`/goals?currency=${currency}`).then((d) => { setFailed(null); setData(d); }).catch(setFailed);
-  useEffect(() => { load(); }, [currency]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    let live = true;
+    api(`/goals?currency=${currency}`)
+      .then((d) => { if (live) { setFailed(null); setData(d); } })
+      .catch((e) => { if (live) setFailed(e); });
+    return () => { live = false; };
+  }, [currency]);
   if (failed && !data) return <div className="card"><ErrorState what="Goals" error={failed} onRetry={load} /></div>;
   if (!data) return <Loading what="goals" />;
 
@@ -159,15 +174,21 @@ function GoalList({ currency }) {
   // Deleting does it and offers it back, rather than asking first: a goal is a
   // handful of fields, so undo is just creating it again.
   const remove = async (g) => {
-    await api(`/goals/${g.id}`, { method: 'DELETE' });
-    load();
-    toast(`Deleted "${g.name}".`, {
-      undo: async () => {
-        const { name, kind, target, currency: cur, target_date, account_id, manual_value, note } = g;
-        await api('/goals', { method: 'POST', body: { name, kind, target, currency: cur, target_date, account_id, manual_value, note } });
-        load();
-      },
-    });
+    try {
+      await api(`/goals/${g.id}`, { method: 'DELETE' });
+      load();
+      toast(`Deleted "${g.name}".`, {
+        undo: async () => {
+          try {
+            const { name, kind, target, currency: cur, target_date, account_id, manual_value, note, baseline } = g;
+            await api('/goals', { method: 'POST', body: { name, kind, target, currency: cur, target_date, account_id, manual_value, note, baseline } });
+            load();
+          } catch (e) { toast(e.message || 'Could not restore goal.', { tone: 'bad' }); }
+        },
+      });
+    } catch (e) {
+      toast(e.message || 'Could not delete goal.', { tone: 'bad' });
+    }
   };
   const edit = async (g, value) => {
     setErr(null);
@@ -197,7 +218,7 @@ function GoalList({ currency }) {
           <div className="sugg-grid" style={{ marginTop: 14 }}>
             {data.suggestions.map((s) => (
               <button className="sugg clickable" key={s.kind + s.name}
-                onClick={() => create({ ...s, currency })}>
+                onClick={() => create({ ...s, currency }).catch((e) => toast(e.message || 'Could not create goal.', { tone: 'bad' }))}>
                 {/* Built from where you stand: the name can carry a figure, and why always does. */}
                 <span className={`name${/\d/.test(s.name) ? ' money' : ''}`}>{s.name}</span>
                 <span className="amt">{fmtMoney(s.target, currency, 0)}</span>

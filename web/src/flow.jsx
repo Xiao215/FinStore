@@ -187,6 +187,7 @@ export default function MoneyFlow({ currency, month, refreshKey, onNavigate }) {
   useEffect(() => {
     let live = true;
     setData(null);
+    setHot(null);
     setFailed(false);
     const qs = new URLSearchParams();
     if (currency) qs.set('currency', currency);
@@ -274,9 +275,13 @@ export default function MoneyFlow({ currency, month, refreshKey, onNavigate }) {
               <g
                 key={node.id}
                 className={`flow-node${clickable ? ' clickable' : ''}`}
+                role={clickable ? 'button' : undefined}
+                tabIndex={clickable ? 0 : undefined}
+                aria-label={clickable ? `${node.label}: ${fmtMoney(node.value, data.currency, 0)}. Open transactions.` : undefined}
                 onMouseMove={(e) => track(e, { kind: 'node', id: node.id })}
                 onMouseLeave={() => setHot(null)}
                 onClick={clickable ? () => leafClick(node) : undefined}
+                onKeyDown={clickable ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); leafClick(node); } } : undefined}
               >
                 <rect x={x} y={y} width={NODE_W} height={h} rx={3} fill={colors[node.tone]}
                   opacity={hot && hot.id !== node.id ? 0.75 : 1} />
@@ -310,22 +315,28 @@ export default function MoneyFlow({ currency, month, refreshKey, onNavigate }) {
         </svg>
       )}
 
-      {hot && (
-        <div className={`tooltip-card flow-tip${hot.y < 96 ? ' below' : ''}`}
-          style={{ left: Math.max(96, Math.min(width - 96, hot.x)), top: hot.y }}>
-          {hot.kind === 'link' ? (
-            <>
-              <div className="tt-label">{L.ribbons[hot.i].source.label} → {L.ribbons[hot.i].target.label}</div>
-              <div className="money">{linkSentence(L.ribbons[hot.i], data.currency)}</div>
-            </>
-          ) : (
-            <>
-              <div className="tt-label">{L.pos.get(hot.id).node.label}</div>
-              <div className="money">{nodeSentence(L.pos.get(hot.id).node, data, isLeafLink(L.pos.get(hot.id)))}</div>
-            </>
-          )}
-        </div>
-      )}
+      {(() => {
+        if (!hot || !L) return null;
+        const ribbon = hot.kind === 'link' ? L.ribbons[hot.i] : null;
+        const pos = hot.kind === 'node' ? L.pos.get(hot.id) : null;
+        if (!ribbon && !pos) return null;
+        return (
+          <div className={`tooltip-card flow-tip${hot.y < 96 ? ' below' : ''}`}
+            style={{ left: Math.max(96, Math.min(width - 96, hot.x)), top: hot.y }}>
+            {ribbon ? (
+              <>
+                <div className="tt-label">{ribbon.source.label} → {ribbon.target.label}</div>
+                <div className="money">{linkSentence(ribbon, data.currency)}</div>
+              </>
+            ) : (
+              <>
+                <div className="tt-label">{pos.node.label}</div>
+                <div className="money">{nodeSentence(pos.node, data, isLeafLink(pos))}</div>
+              </>
+            )}
+          </div>
+        );
+      })()}
 
       {/* The same diagram, said out loud. role="img" hides the SVG's innards from
           a screen reader by design, so the flows have to exist as text too. */}

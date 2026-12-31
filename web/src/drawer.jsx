@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { api, makeTxLoader, TX_PAGE, fmtMoney, fmtMoneyExact, catLabel, catPath, today } from './api.js';
 import { useCategoryOptions } from './categories.jsx';
-import { fmtDate, fmtDateShort, Loading, Empty } from './ui.jsx';
+import { fmtDate, fmtDateShort, Loading, Empty, ErrorState } from './ui.jsx';
 import Select from './select.jsx';
 import { IconClose, IconArrow } from './icons.jsx';
 import { KindChip, TxEditor, txLabel } from './ledger.jsx';
@@ -25,6 +25,7 @@ export function Drawer({ open, title, sub, onClose, children, footer }) {
   const panel = useRef(null);
   useEffect(() => {
     if (!open) return undefined;
+    const prevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const onKey = (e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); onClose(); } };
     window.addEventListener('keydown', onKey);
     const previousOverflow = document.body.style.overflow;
@@ -33,6 +34,7 @@ export function Drawer({ open, title, sub, onClose, children, footer }) {
     return () => {
       window.removeEventListener('keydown', onKey);
       document.body.style.overflow = previousOverflow;
+      prevFocus?.focus?.();
     };
   }, [open, onClose]);
   if (!open) return null;
@@ -44,7 +46,7 @@ export function Drawer({ open, title, sub, onClose, children, footer }) {
             <div className="drawer-title">{title}</div>
             {sub ? <div className="hint">{sub}</div> : null}
           </div>
-          <button className="icon-btn" title="Close (Esc)" onClick={onClose}><IconClose size={15} /></button>
+          <button className="icon-btn" aria-label="Close" title="Close (Esc)" onClick={onClose}><IconClose size={15} /></button>
         </header>
         <div className="drawer-body">{children}</div>
         {footer ? <footer className="drawer-foot">{footer}</footer> : null}
@@ -135,13 +137,17 @@ export function TxList({ rows, onChanged, showAccount = true, onOpen = null }) {
                     </span>
                   )}
                 </span>
-                {/* One box for the chips, so a phone can stack them under the amount. */}
+                {/* One box for the chips, so a phone can stack them under the amount.
+                    Skip the category chip when its label duplicates the kind chip
+                    (e.g. an Income row whose category is also INCOME). */}
                 <span className="tx-tags">
                   <KindChip t={t} />
-                  <button className={`chip cat-chip${t.category_source === 'rule' ? ' corrected' : ''}`}
-                    title={categoryTitle(t)} onClick={() => { setOpen(null); setEditing(editing === t.id ? null : t.id); }}>
-                    {t.subcategory ? catPath(t.subcategory) : catLabel(t.category)}
-                  </button>
+                  {!(t.kind === 'income' && t.category === 'INCOME' && !t.subcategory) && (
+                    <button className={`chip cat-chip${t.category_source === 'rule' ? ' corrected' : ''}`}
+                      title={categoryTitle(t)} onClick={() => { setOpen(null); setEditing(editing === t.id ? null : t.id); }}>
+                      {t.subcategory ? catPath(t.subcategory) : catLabel(t.category)}
+                    </button>
+                  )}
                 </span>
                 <span className={`num tx-amt${t.amount < 0 ? ' pos' : ''}`}>{txAmount(t)}</span>
               </div>
@@ -206,18 +212,26 @@ function sumLine(sums, total) {
 
 function TxDrawerBody({ filter, onChanged, refreshKey }) {
   const [data, setData] = useState(null);
+  const [err, setErr] = useState(null);
   const [limit, setLimit] = useState(TX_PAGE);
   const [reload, setReload] = useState(0);
   const load = useRef(makeTxLoader());
+  const filterKey = JSON.stringify(filter);
+  useEffect(() => { setLimit(TX_PAGE); setData(null); setErr(null); }, [filterKey]);
   useEffect(() => {
     let live = true;
-    load.current(filter, limit, `${refreshKey}:${reload}`).then((d) => { if (live) setData(d); }).catch(() => { if (live) setData({ rows: [], total: 0 }); });
+    setErr(null);
+    load.current(filter, limit, `${refreshKey}:${reload}`)
+      .then((d) => { if (live) setData(d); })
+      .catch((e) => { if (live) setErr(e); });
     return () => { live = false; };
-  }, [filter, limit, reload, refreshKey]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filterKey, limit, reload, refreshKey]);
+  if (err) return <ErrorState what="Transactions" error={err} onRetry={() => setReload((n) => n + 1)} />;
   if (!data) return <Loading />;
   return (
     <>
-      <p className="hint" style={{ marginBottom: 10 }}>{sumLine(data.sums, data.total)}</p>
+      <p className="hint money" style={{ marginBottom: 10 }}>{sumLine(data.sums, data.total)}</p>
       {data.rows.length
         ? <TxList rows={data.rows}
             onChanged={() => { setReload((n) => n + 1); onChanged?.(); }} />

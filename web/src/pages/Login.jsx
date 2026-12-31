@@ -25,6 +25,7 @@ export default function Login({ onLoggedIn, publicUrl }) {
           window.location.reload();
         } catch (e) {
           setMsg(`Erase failed: ${e.message}`);
+          toast(`Erase failed: ${e.message}`, { tone: 'bad' });
           setBusy(false);
         }
       },
@@ -39,11 +40,9 @@ export default function Login({ onLoggedIn, publicUrl }) {
 
         <div className="card">
           <h3>Log in</h3>
-          <p style={{ fontSize: 13.5, color: 'var(--ink-2)', lineHeight: 1.7, marginBottom: 12 }}>
-            You're logged out. Your data and bank connections are intact — enter the same Plaid
-            client_id and secret you used before, and syncing resumes where it left off.
-            Each environment keeps its own separate data: <b>production</b> opens your real ledger,{' '}
-            <b>sandbox</b> opens a play space with fake banks.
+          <p style={{ fontSize: 13.5, color: 'var(--ink-2)', lineHeight: 1.65, marginBottom: 14 }}>
+            You&rsquo;re logged out. Your data and bank connections are kept — paste your Plaid
+            client_id and Production secret to resume syncing.
           </p>
           <KeyEntry onConfigured={onLoggedIn} />
         </div>

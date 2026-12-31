@@ -75,14 +75,21 @@ export function InsightCard({ item, onChanged, onNavigate, showCurrency, compact
   };
   // Undo brings back this finding and no other — it used to restore every
   // finding ever dismissed.
-  const undo = async () => onChanged(await api('/insights/restore', { method: 'POST', body: { id: item.id } }));
+  const undo = async () => {
+    try { onChanged(await api('/insights/restore', { method: 'POST', body: { id: item.id } })); }
+    catch (e) { toast(e.message || 'Could not restore finding.', { tone: 'bad' }); }
+  };
   const dismiss = async () => {
-    onChanged(await api('/insights/dismiss', { method: 'POST', body: { id: item.id } }));
-    toast('Dismissed until it changes.', { undo });
+    try {
+      onChanged(await api('/insights/dismiss', { method: 'POST', body: { id: item.id } }));
+      toast('Dismissed until it changes.', { undo });
+    } catch (e) { toast(e.message || 'Could not dismiss finding.', { tone: 'bad' }); }
   };
   const snooze = async () => {
-    onChanged(await api('/insights/snooze', { method: 'POST', body: { id: item.id, days: 30 } }));
-    toast('Snoozed for 30 days.', { undo });
+    try {
+      onChanged(await api('/insights/snooze', { method: 'POST', body: { id: item.id, days: 30 } }));
+      toast('Snoozed for 30 days.', { undo });
+    } catch (e) { toast(e.message || 'Could not snooze finding.', { tone: 'bad' }); }
   };
 
   return (
@@ -103,7 +110,7 @@ export function InsightCard({ item, onChanged, onNavigate, showCurrency, compact
           )}
         </div>
       </div>
-      <button className="insight-x" title="Dismiss until it changes" onClick={dismiss}>
+      <button className="insight-x" title="Dismiss until it changes" aria-label="Dismiss" onClick={dismiss}>
         <IconClose size={13} />
       </button>
     </div>
@@ -116,12 +123,16 @@ export function InsightCard({ item, onChanged, onNavigate, showCurrency, compact
  */
 export function FindingsList({ data, onChanged, onNavigate, kinds = null, currency = null, filters = true, empty, limit, here = null }) {
   const [filter, setFilter] = useState('all');
+  const toast = useToast();
   if (!data) return null;
   const pool = data.insights.filter((i) => (!kinds || kinds.has(i.kind)) && (!currency || i.currency === currency));
   const shown = (filter === 'all' ? pool : pool.filter((i) => i.severity === filter)).slice(0, limit || undefined);
   const count = (sev) => pool.filter((i) => i.severity === sev).length;
   const multiCurrency = new Set(pool.map((i) => i.currency)).size > 1;
-  const restore = async () => onChanged(await api('/insights/restore', { method: 'POST' }));
+  const restore = async () => {
+    try { onChanged(await api('/insights/restore', { method: 'POST' })); }
+    catch (e) { toast(e.message || 'Could not restore findings.', { tone: 'bad' }); }
+  };
   const hidden = (data.counts.dismissed || 0) + (data.counts.snoozed || 0);
 
   return (

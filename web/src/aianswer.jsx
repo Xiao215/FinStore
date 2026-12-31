@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ResponsiveContainer, BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
 } from 'recharts';
@@ -37,9 +37,15 @@ const slug = (s) => plain(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/
 /** A button that says "Copied" for a moment after it has. */
 export function CopyButton({ text, label = 'Copy', className = 'ai-tool-btn' }) {
   const [done, setDone] = useState(false);
+  const timer = useRef(null);
+  useEffect(() => () => clearTimeout(timer.current), []);
   return (
     <button type="button" className={className} onClick={() => {
-      copyText(typeof text === 'function' ? text() : text).then(() => { setDone(true); setTimeout(() => setDone(false), 1400); }, () => {});
+      copyText(typeof text === 'function' ? text() : text).then(() => {
+        setDone(true);
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => setDone(false), 1400);
+      }, () => {});
     }}>
       {done ? <IconCheck size={13} aria-hidden="true" /> : <IconCopy size={13} aria-hidden="true" />}
       {done ? 'Copied' : label}
@@ -223,7 +229,7 @@ export function Prose({ text }) {
   return <Blocks blocks={blocks} />;
 }
 
-const PAGE_LABEL = { Transactions: 'Transactions', Month: 'Month', Wealth: 'Wealth', Plan: 'Plan', Home: 'Home', Accounts: 'Accounts' };
+const PAGE_LABEL = { Transactions: 'Transactions', Month: 'Spending', Wealth: 'Wealth', Plan: 'Plan', Home: 'Home', Accounts: 'Accounts & data' };
 
 /** Under an answer: the pages its figures came from. */
 export function AnswerExtras({ links, onNavigate }) {

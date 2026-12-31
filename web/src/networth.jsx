@@ -10,6 +10,18 @@ import { Chip, Loading, ErrorState, Empty, fmtDate, Info, useMoneyTitle } from '
 
 const fmtMonthYear = (d) => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 
+const SUBTYPE_LABELS = {
+  hsa: 'HSA', roth: 'Roth IRA', ira: 'IRA', rrsp: 'RRSP', tfsa: 'TFSA',
+  fhsa: 'FHSA', resp: 'RESP', rdsp: 'RDSP', '401k': '401(k)', '403b': '403(b)',
+  '457b': '457(b)', cd: 'CD', gic: 'GIC',
+};
+const fmtSubtype = (s) => (s ? SUBTYPE_LABELS[String(s).toLowerCase()] || s : null);
+
+// Spread buckets evenly across the 10-step liquidity ramp (--bkt-1..--bkt-10)
+// so a 3- or 4-bucket bar uses clearly distinguishable shades rather than
+// clustering at steps 1–4.
+const bucketStep = (i, len) => (len <= 1 ? 6 : Math.round(1 + (i * 9) / (len - 1)));
+
 
 // Straight-line extrapolation of the recent trend, and said to be exactly that.
 function Projection({ p }) {
@@ -29,8 +41,8 @@ function Projection({ p }) {
       <ForecastChart series={p.series} currency={currency} asOf={p.asOf} height={230} />
       {p.milestones.length > 0 && (
         <div className="milestones">
-          {p.milestones.map((m) => (
-            <div className="milestone" key={`${m.kind}-${m.value}`}>
+          {p.milestones.map((m, i) => (
+            <div className="milestone" key={`${m.kind}-${m.value}-${i}`}>
               <span className="ms-value">{fmtMoney(m.value, currency, 0)}</span>
               <span className="ms-when">
                 {m.date ? fmtMonthYear(m.date) : 'not at this pace'}
@@ -134,7 +146,7 @@ function AccountList({ data, onOpen, onNavigate }) {
                     <span className="name">{a.alias || a.name}</span>
                     <span className="sub">{[
                       a.mask ? `···${a.mask}` : null,
-                      a.manual_kind ? 'added by you' : a.subtype,
+                      a.manual_kind ? 'added by you' : fmtSubtype(a.subtype),
                       a.closed_at ? 'closed' : null,
                       out ? 'not counted' : null,
                     ].filter(Boolean).join(' · ')}</span>
@@ -163,9 +175,11 @@ export default function NetWorth({ refreshKey, currency: home, multi = false, on
   const pal = usePalette();
 
   useEffect(() => {
+    let live = true;
     setError(null);
-    api('/overview').then(setData).catch(setError);
-    api('/networth/history').then(setHistory).catch(() => setHistory({}));
+    api('/overview').then((d) => { if (live) setData(d); }).catch((e) => { if (live) setError(e); });
+    api('/networth/history').then((h) => { if (live) setHistory(h); }).catch(() => { if (live) setHistory({}); });
+    return () => { live = false; };
   }, [refreshKey, retry]);
   useEffect(() => {
     let live = true;
@@ -246,18 +260,23 @@ export default function NetWorth({ refreshKey, currency: home, multi = false, on
                 <div className="comp-bar">
                   {buckets.map((b, i) => (
                     <div key={b.key} className="seg-fill" title={tip(`${b.label} · ${fmtMoney(b.total, c.currency)} · ${pctOfAssets(b.total, c.assets)}`) ?? b.label}
-                      style={{ flexGrow: b.total, background: `var(--bkt-${i + 1})` }} />
+                      style={{ flexGrow: b.total, background: `var(--bkt-${bucketStep(i, buckets.length)})` }} />
                   ))}
                 </div>
               )}
               <div className="row" style={{ gap: 12, flexWrap: 'wrap', marginTop: 8 }}>
                 {buckets.map((b, i) => (
                   <span key={b.key} className="row hint" style={{ gap: 5 }}>
-                    <span className="swatch" style={{ width: 8, height: 8, borderRadius: 2, background: `var(--bkt-${i + 1})`, display: 'inline-block' }} />
+                    <span className="swatch" style={{ width: 8, height: 8, borderRadius: 2, background: `var(--bkt-${bucketStep(i, buckets.length)})`, display: 'inline-block' }} />
                     {b.label} <span className="money">{fmtMoney(b.total, c.currency)}</span>
                   </span>
                 ))}
-                {c.debts > 0 && <span className="hint neg-text">Debt <span className="money">{fmtMoney(-c.debts, c.currency)}</span></span>}
+                {c.debts > 0 && (
+                  <span className="row hint neg-text" style={{ gap: 5 }}>
+                    <span className="swatch" style={{ width: 8, height: 8, borderRadius: 2, background: 'var(--bad-text)', display: 'inline-block' }} />
+                    Debt <span className="money">{fmtMoney(-c.debts, c.currency)}</span>
+                  </span>
+                )}
               </div>
             </div>
           );

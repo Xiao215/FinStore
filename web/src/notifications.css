@@ -18,12 +18,13 @@
 /* The count sits on the bell's shoulder. Red, because unread notifications are
    only ever things that were worth interrupting for. */
 .nt-badge {
-  position: absolute; top: 2px; right: 1px;
+  position: absolute; top: -1px; right: -2px;
   min-width: 16px; height: 16px; padding: 0 4px;
   border-radius: 99px; background: var(--bad-text); color: #fff;
   font-size: 10px; font-weight: 700; line-height: 16px; text-align: center;
   font-variant-numeric: tabular-nums;
   box-shadow: 0 0 0 2px var(--surface);
+  pointer-events: none;
 }
 
 /* ---------- popover ---------- */

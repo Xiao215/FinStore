@@ -37,9 +37,11 @@ body.privacy .ms-value, body.privacy .home-trio b, body.privacy .money,
 body.privacy .money-input input, body.privacy .stat-delta,
 body.privacy .recharts-tooltip-wrapper .tt-val, body.privacy .tooltip-card .tt-val,
 body.privacy .pal-amt,
+body.privacy .mr-amt, body.privacy .val-amt, body.privacy .oc-int, body.privacy .co-int,
+body.privacy .imp-ex-amt, body.privacy .of-total, body.privacy .goal-pace,
 body.privacy .insight-title, body.privacy .insight-detail,
 body.privacy .nt-title, body.privacy .nt-body,
-body.privacy .ai-say, body.privacy .ai-you, body.privacy .ai-steps {
+body.privacy .ai-say, body.privacy .ai-answer, body.privacy .ai-you, body.privacy .ai-steps {
   filter: blur(7px); transition: filter 0.15s ease;
 }
 /* A CSS filter on SVG text isn't drawn by every engine, so chart figures are
@@ -333,6 +335,7 @@ button.link-name:hover { text-decoration-color: var(--baseline); color: var(--br
 }
 /* Once scrolled, the page's name slides in beside its tabs. */
 .ptr-title {
+  flex-shrink: 0;
   font-family: var(--font-display); font-size: 15px; font-weight: 620; letter-spacing: -0.2px;
   white-space: nowrap; overflow: hidden; max-width: 0; opacity: 0; margin-right: 0;
   transition: max-width 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s ease, margin-right 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -429,7 +432,7 @@ button.link-name:hover { text-decoration-color: var(--baseline); color: var(--br
 /* ---------- phone tab bar: a bar above the active tab ---------- */
 .tabbar button { position: relative; }
 .tabbar button.active::before {
-  content: ''; position: absolute; top: -6px; left: 50%; width: 22px; height: 3px;
+  content: ''; position: absolute; top: 0; left: 50%; width: 22px; height: 2.5px;
   border-radius: 0 0 3px 3px; transform: translateX(-50%);
   background: linear-gradient(90deg, var(--gold), var(--brand));
   animation: fs-pop 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);

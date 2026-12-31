@@ -16,10 +16,16 @@
   /* The phone header has to fit a 360px screen: the wordmark keeps its size,
      the sync button gives way (ellipsis) before anything spills sideways. */
   .mobile-top .wordmark { flex-shrink: 0; }
-  .mobile-top > .row { min-width: 0; }
-  .mobile-top .sync-btn { min-width: 0; padding: 6px 9px; }
+  .mobile-top > .row { min-width: 0; flex-wrap: nowrap; }
+  .mobile-top .sync-btn { min-width: 0; padding: 5px 8px; }
   .mobile-top .sync-btn span { overflow: hidden; text-overflow: ellipsis; }
-  .mobile-top .mobile-icon { width: 36px; flex-shrink: 0; }
+  .mobile-top .mobile-icon { width: 34px; height: 34px; flex-shrink: 0; }
+  .mobile-top .mobile-icon.on { color: var(--brand); background: var(--accent-tint); }
+  .mobile-cur {
+    flex-shrink: 0; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--surface); font: inherit; font-size: 11.5px; font-weight: 600;
+    color: var(--ink-2); cursor: pointer;
+  }
 
   .main { max-width: none; }
   .page-title { font-size: 22px; }
@@ -34,7 +40,7 @@
 
   /* Rows of controls wrap instead of pushing the page sideways. */
   .row { flex-wrap: wrap; }
-  input[type='text'] { min-width: 0; width: 100%; }
+  input[type='text'], input[type='password'] { min-width: 0; width: 100%; }
   .seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
   .seg button { white-space: nowrap; }
 

@@ -87,9 +87,13 @@ export default function CategoryTable({ data, currency, monthMode, budgetMonth, 
     }
   };
   const applyAll = async () => {
-    const r = await api('/budgets/apply-suggestions', { method: 'POST', body: { currency } });
-    await load();
-    toast(`${r.applied} budget${r.applied === 1 ? '' : 's'} set from your own months.`);
+    try {
+      const r = await api('/budgets/apply-suggestions', { method: 'POST', body: { currency } });
+      await load();
+      toast(`${r.applied} budget${r.applied === 1 ? '' : 's'} set from your own months.`);
+    } catch (e) {
+      toast(e.message || 'Could not apply suggested budgets.');
+    }
   };
 
   const status = new Map((budgets?.categories || []).map((c) => [c.category, c]));
@@ -106,6 +110,7 @@ export default function CategoryTable({ data, currency, monthMode, budgetMonth, 
   const pace = monthMode && budgets?.isCurrent ? (budgets.dayOfMonth / budgets.daysInMonth) * 100 : null;
   const budgeted = rows.filter((r) => budgetOf(r.category) != null);
   const totalBudget = budgeted.reduce((s, r) => s + budgetOf(r.category), 0);
+  const budgetedSpent = budgeted.reduce((s, r) => s + r.a, 0);
   const totalA = rows.reduce((s, r) => s + r.a, 0);
   const totalB = rows.reduce((s, r) => s + r.b, 0);
   const vsLabel = fmtRange(data.b.from, data.b.to);
@@ -128,9 +133,9 @@ export default function CategoryTable({ data, currency, monthMode, budgetMonth, 
         <h3 style={{ marginBottom: 0 }}>Categories</h3>
         {monthMode && budgeted.length > 0 && (
           <span className="hint money">
-            {totalA > totalBudget
-              ? `${fmtMoney(totalA - totalBudget, currency, 0)} over budget`
-              : `${fmtMoney(totalBudget - budgeted.reduce((s, r) => s + r.a, 0), currency, 0)} left across ${budgeted.length} budget${budgeted.length === 1 ? '' : 's'}`}
+            {budgetedSpent > totalBudget
+              ? `${fmtMoney(budgetedSpent - totalBudget, currency, 0)} over across ${budgeted.length} budget${budgeted.length === 1 ? '' : 's'}`
+              : `${fmtMoney(totalBudget - budgetedSpent, currency, 0)} left across ${budgeted.length} budget${budgeted.length === 1 ? '' : 's'}`}
           </span>
         )}
       </div>
@@ -227,7 +232,7 @@ export default function CategoryTable({ data, currency, monthMode, budgetMonth, 
                 <td>Total</td>
                 <td className="num">{fmtMoney(totalA, currency, 0)}</td>
                 <td className="num"><span className={changeClass(totalA - totalB)}>{fmtChange(totalA - totalB, currency)}</span></td>
-                <td className="ct-total-budget">{budgeted.length ? fmtMoney(totalBudget, currency, 0) : ''}</td>
+                <td className="num ct-total-budget">{budgeted.length ? fmtMoney(totalBudget, currency, 0) : ''}</td>
                 <td className="num">{data.usual ? fmtMoney(data.usual.total, currency, 0) : '—'}</td>
                 <td />
               </tr>

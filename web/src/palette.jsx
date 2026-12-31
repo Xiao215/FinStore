@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api, fmtMoney, catLabel, localToday } from './api.js';
-import { fmtDateShort } from './ui.jsx';
+import { fmtDateShort, parseUtc } from './ui.jsx';
 import {
   IconHome, IconCalendar, IconReceipt, IconList, IconTarget, IconTrend, IconPie,
   IconUser, IconSearch, IconCorner, IconChevron, IconRepeat, IconArrow, IconSpark, typeIcon,
@@ -123,9 +123,11 @@ export default function CommandPalette({ open, onClose, onNavigate, status, onDa
   const [aiOn, setAiOn] = useState(false);
   const inputRef = useRef(null);
   const rowRefs = useRef([]);
+  const restoreFocusRef = useRef(true);
 
   useEffect(() => {
     if (!open) return undefined;
+    restoreFocusRef.current = true;
     setQ('');
     setResults(null);
     setActive(0);
@@ -139,7 +141,11 @@ export default function CommandPalette({ open, onClose, onNavigate, status, onDa
     inputRef.current?.focus();
     return () => {
       document.body.style.overflow = previousOverflow;
-      if (restore instanceof HTMLElement) restore.focus();
+      if (restoreFocusRef.current && restore instanceof HTMLElement) {
+        // Defer past the triggering Enter keyup so restoring focus to the
+        // sidebar Search button cannot synthesize a click that reopens this dialog.
+        requestAnimationFrame(() => restore.focus());
+      }
     };
   }, [open]);
 
@@ -154,7 +160,7 @@ export default function CommandPalette({ open, onClose, onNavigate, status, onDa
         .then((r) => { if (live) setResults(r); })
         .catch((e) => {
           if (!live) return;
-          if (e.message === '404') setDegraded(true);
+          if (e.status === 404) setDegraded(true);
           setResults(null);
         });
     }, 120);
@@ -168,15 +174,14 @@ export default function CommandPalette({ open, onClose, onNavigate, status, onDa
     setSyncing(true);
     setSyncError(null);
     api('/sync', { method: 'POST' })
-      .then(() => {
+      .then((r) => {
         setSyncing(false);
-        // Every page behind the overlay is still holding the numbers it fetched
-        // before the pull. Closing without a word leaves the app showing pre-sync
-        // balances with nothing on screen admitting they are old — the one failure
-        // this action exists to prevent. The palette displays no money itself, so
-        // it hands the refresh to the parent that owns it. Optional on purpose: a
-        // palette rendered without the prop should offer less, not throw.
+        const failed = r?.results?.filter((x) => !x.ok) || [];
         onDataChanged?.();
+        if (failed.length) {
+          setSyncError(`${failed.map((f) => f.institution).join(', ')} failed to sync`);
+          return;
+        }
         onClose();
       })
       .catch((e) => { setSyncing(false); setSyncError(e.message); });
@@ -185,7 +190,7 @@ export default function CommandPalette({ open, onClose, onNavigate, status, onDa
   const syncBlurb = syncError
     || (syncing ? 'Syncing…' : null)
     || (status?.demo ? 'Rolls the demo data forward to today' : null)
-    || (status?.lastSync ? `Last synced ${fmtDateShort(localToday(new Date(`${status.lastSync.replace(' ', 'T')}Z`)))}` : 'Pull the latest from every linked bank');
+    || (status?.lastSync ? `Last synced ${fmtDateShort(localToday(parseUtc(status.lastSync)))}` : 'Pull the latest from every linked bank');
 
   const groups = useMemo(() => {
     const needle = q.trim();
@@ -292,8 +297,8 @@ export default function CommandPalette({ open, onClose, onNavigate, status, onDa
   const choose = (item) => {
     if (!item) return;
     if (item.action === 'sync') { runSync(); return; }
-    if (item.action === 'ask') { onClose(); onAsk?.(q.trim()); return; }
-    if (item.action === 'resume') { onClose(); onAsk?.(); return; }
+    if (item.action === 'ask') { restoreFocusRef.current = false; onClose(); onAsk?.(q.trim()); return; }
+    if (item.action === 'resume') { restoreFocusRef.current = false; onClose(); onAsk?.(); return; }
     onNavigate(item.nav);
     onClose();
   };

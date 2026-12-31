@@ -69,20 +69,22 @@
 }
 
 /* ---------- the year ---------- */
-.year-table th, .year-table td { white-space: nowrap; }
+.year-table th, .year-table td { white-space: nowrap; padding: 7px 6px; }
 .year-table td.num, .year-table th.num { text-align: right; }
 .year-table td.empty-cell { color: var(--muted); }
 /* Twelve months scroll sideways; the category names stay put beside them. */
 .year-table th:first-child, .year-table td:first-child {
   position: sticky; left: 0; z-index: 1; background: var(--surface);
   box-shadow: 1px 0 0 var(--grid);
+  text-align: left;
 }
+.year-table td:first-child .ct-name { display: inline-flex; justify-content: flex-start; text-align: left; }
 @media (max-width: 760px) {
   .year-table th:first-child, .year-table td:first-child { max-width: 140px; white-space: normal; }
 }
 .year-table .cell-btn {
   background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer;
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums; text-align: left;
 }
 .year-table .cell-btn:hover { color: var(--brand); text-decoration: underline; text-underline-offset: 3px; }
 .year-table tfoot td { font-weight: 600; border-top: 1px solid var(--baseline); border-bottom: 0; }

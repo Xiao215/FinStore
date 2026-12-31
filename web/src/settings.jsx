@@ -25,12 +25,16 @@ const when = (iso) => (iso ? new Date(iso).toLocaleString('en-US', { month: 'sho
 
 // Daily background sync — server-side scheduler; this card is just its dial.
 export function AutoSyncCard() {
+  const toast = useToast();
   const [as, setAs] = useState(null);
   const [error, setError] = useState(null);
 
   const load = () => { setError(null); api('/autosync').then(setAs).catch(setError); };
   useEffect(load, []);
-  const save = async (patch) => setAs(await api('/autosync', { method: 'POST', body: patch }));
+  const save = async (patch) => {
+    try { setAs(await api('/autosync', { method: 'POST', body: patch })); }
+    catch (e) { toast(e.message || 'Could not update automatic sync.', { tone: 'bad' }); }
+  };
 
   if (error) return <div className="card"><h3>Automatic sync</h3><ErrorState what="Automatic sync" error={error} onRetry={load} /></div>;
   if (!as) return <div className="card"><h3>Automatic sync</h3><Loading /></div>;
@@ -129,14 +133,30 @@ export function SetupChecklist({ onNavigate, onHome = false, refreshKey }) {
   const open = data.items.filter((i) => !i.done && !i.skipped);
   const done = data.items.filter((i) => i.done);
   const skip = async (key) => {
-    setData(await api('/checklist/skip', { method: 'POST', body: { key, skip: true } }));
-    toast('Skipped.', { undo: async () => setData(await api('/checklist/skip', { method: 'POST', body: { key, skip: false } })) });
+    try {
+      setData(await api('/checklist/skip', { method: 'POST', body: { key, skip: true } }));
+      toast('Skipped.', {
+        undo: async () => {
+          try { setData(await api('/checklist/skip', { method: 'POST', body: { key, skip: false } })); }
+          catch (e) { toast(e.message || 'Could not restore checklist item.', { tone: 'bad' }); }
+        },
+      });
+    } catch (e) { toast(e.message || 'Could not skip item.', { tone: 'bad' }); }
   };
   const later = async () => {
-    setData(await api('/checklist/home', { method: 'POST', body: { hidden: true } }));
-    toast('It\'s in Accounts & data → Your data.', {
-      undo: async () => setData(await api('/checklist/home', { method: 'POST', body: { hidden: false } })),
-    });
+    try {
+      setData(await api('/checklist/home', { method: 'POST', body: { hidden: true } }));
+      toast('It\'s in Accounts & data → Your data.', {
+        undo: async () => {
+          try { setData(await api('/checklist/home', { method: 'POST', body: { hidden: false } })); }
+          catch (e) { toast(e.message || 'Could not restore checklist.', { tone: 'bad' }); }
+        },
+      });
+    } catch (e) { toast(e.message || 'Could not hide checklist.', { tone: 'bad' }); }
+  };
+  const bringBack = async (key) => {
+    try { setData(await api('/checklist/skip', { method: 'POST', body: { key, skip: false } })); }
+    catch (e) { toast(e.message || 'Could not restore checklist item.', { tone: 'bad' }); }
   };
   const skippedItems = data.items.filter((i) => i.skipped && !i.done);
 
@@ -175,7 +195,7 @@ export function SetupChecklist({ onNavigate, onHome = false, refreshKey }) {
         <p className="hint" style={{ marginTop: 10 }}>
           Skipped: {skippedItems.map((i) => i.label).join(', ')}.{' '}
           {skippedItems.map((i) => (
-            <button key={i.key} className="link-btn" onClick={async () => setData(await api('/checklist/skip', { method: 'POST', body: { key: i.key, skip: false } }))}>
+            <button key={i.key} className="link-btn" onClick={() => bringBack(i.key)}>
               bring back “{i.label}”
             </button>
           ))}
@@ -208,6 +228,7 @@ export default function Settings({ status }) {
       window.location.reload(); // status.loggedOut now → App renders the login screen
     } catch (e) {
       setMsg(`Log out failed: ${e.message}`);
+      toast(`Log out failed: ${e.message}`, { tone: 'bad' });
       setBusy(false);
     }
   });
@@ -219,6 +240,7 @@ export default function Settings({ status }) {
       window.location.reload();
     } catch (e) {
       setMsg(`Erase failed: ${e.message}`);
+      toast(`Erase failed: ${e.message}`, { tone: 'bad' });
       setBusy(false);
     }
   }, 10000);
@@ -240,7 +262,7 @@ export default function Settings({ status }) {
           {pureDemo ? 'Demo data, no Plaid account connected' : `Logged in · ${status?.mode}`}
         </InfoRow>
         {status?.clientId && <InfoRow label="Plaid client_id">{status.clientId}</InfoRow>}
-        <InfoRow label="Linked institutions">{status?.realItemCount ?? 0}</InfoRow>
+        <InfoRow label="Linked institutions">{pureDemo ? '0 (demo institutions)' : (status?.realItemCount ?? 0)}</InfoRow>
         {status?.deployment?.hosted && (
           <InfoRow label="Server">
             release {status.deployment.release} · started {fmtAgo(status.deployment.startedAt.replace('T', ' ').replace(/\.\d+Z$/, ''))}

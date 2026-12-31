@@ -295,21 +295,43 @@ export default function Transactions({ refreshKey, status, features, args, navSe
   }, [f, limit, refreshKey, reload]);
 
   useEffect(() => {
-    api('/rules').then((r) => { setRules(r); setRulesFailed(false); }).catch(() => setRulesFailed(true));
+    let live = true;
+    api('/rules').then((r) => { if (live) { setRules(r); setRulesFailed(false); } }).catch(() => { if (live) setRulesFailed(true); });
+    return () => { live = false; };
   }, [refreshKey, reload]);
-  useEffect(() => { api('/filters').then(setSaved).catch(() => {}); }, [refreshKey, reload]);
-  useEffect(() => { api('/review-queue?limit=1').then((r) => setReviewCount(r.total)).catch(() => {}); }, [refreshKey, reload]);
   useEffect(() => {
+    let live = true;
+    api('/filters').then((r) => { if (live) setSaved(r); }).catch(() => {});
+    return () => { live = false; };
+  }, [refreshKey, reload]);
+  useEffect(() => {
+    let live = true;
+    api('/review-queue?limit=1').then((r) => { if (live) setReviewCount(r.total); }).catch(() => {});
+    return () => { live = false; };
+  }, [refreshKey, reload]);
+  useEffect(() => {
+    let live = true;
     // Cash, bank and card accounts the person added: the ones a row can be added
     // to by hand (the server takes no others).
-    api('/manual').then((m) => setManual(m.accounts
-      .filter((a) => a.type === 'depository' || a.type === 'credit')
-      .map((a) => ({ value: String(a.id), label: a.name })))).catch(() => {});
+    api('/manual').then((m) => {
+      if (live) {
+        setManual(m.accounts
+          .filter((a) => a.type === 'depository' || a.type === 'credit')
+          .map((a) => ({ value: String(a.id), label: a.name })));
+      }
+    }).catch(() => {});
+    return () => { live = false; };
   }, [refreshKey]);
   useEffect(() => {
-    api('/overview').then((o) => setAccounts(o.institutions.flatMap((inst) => inst.accounts.map((a) => ({
-      value: String(a.id), label: `${inst.name} · ${a.name}${a.mask ? ` ···${a.mask}` : ''}`, currency: a.currency,
-    }))))).catch(() => {});
+    let live = true;
+    api('/overview').then((o) => {
+      if (live) {
+        setAccounts(o.institutions.flatMap((inst) => inst.accounts.map((a) => ({
+          value: String(a.id), label: `${inst.name} · ${a.name}${a.mask ? ` ···${a.mask}` : ''}`, currency: a.currency,
+        }))));
+      }
+    }).catch(() => {});
+    return () => { live = false; };
   }, [refreshKey]);
 
   const thisMonth = today().slice(0, 7);
@@ -344,7 +366,7 @@ export default function Transactions({ refreshKey, status, features, args, navSe
         sub={data ? <>
           {total.toLocaleString()} transaction{total === 1 ? '' : 's'}
           {filtered ? ' match' : ''}
-          {filtered && data.sums?.length ? ` · ${sumLine(data.sums)}` : ''}
+          {filtered && data.sums?.length ? <> · <span className="money">{sumLine(data.sums)}</span></> : ''}
         </> : '\u00a0'}
         actions={<>
           <AddTransaction accounts={manual} onDone={bump} />
@@ -353,7 +375,10 @@ export default function Transactions({ refreshKey, status, features, args, navSe
             Import a CSV
           </button>
         </>}
-        tabs={<Tabs variant="page" value={tab} onChange={setTab} options={[
+        tabs={<Tabs variant="page" value={tab} onChange={(t) => {
+          setTab(t);
+          onNavigate?.({ page: 'Transactions', params: { ...(args || {}), tab: t === 'list' ? undefined : t } }, { replace: true, keepScroll: true });
+        }} options={[
           { key: 'list', label: 'All' },
           { key: 'review', label: 'To review', badge: reviewCount || null },
           { key: 'rules', label: 'Rules', badge: rules?.rules.length || null },

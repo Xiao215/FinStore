@@ -89,6 +89,7 @@ function DebtRow({ a, cleared, leftOut, currency, onSaved }) {
         <span className={`pct-input${a.apr == null ? ' wanting' : ''}`}>
           <input type="text" inputMode="decimal" defaultValue={a.apr ?? ''} placeholder="—" key={`${a.apr}|${a.aprSource}`}
             aria-label={`Interest rate on ${a.name}`}
+            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.currentTarget.value = a.apr ?? ''; e.currentTarget.blur(); } }}
             onBlur={(e) => { const v = e.target.value.trim(); if (v !== String(a.apr ?? '')) save({ apr: v === '' ? null : v }); }} />
           <span className="pct-sym">%</span>
         </span>
@@ -111,6 +112,7 @@ function DebtRow({ a, cleared, leftOut, currency, onSaved }) {
         <span className="pct-input" style={{ width: 132 }}>
           <input type="date" defaultValue={a.nextDueDate ?? ''} key={`${a.nextDueDate}|${a.nextDueSource}`}
             aria-label={`Next payment due on ${a.name}`}
+            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
             onBlur={(e) => { const v = e.target.value; if (v !== (a.nextDueDate ?? '')) save({ next_due_date: v || null }); }} />
         </span>
         <Source source={a.nextDueSource} bankHas={bank?.dueDate != null} revertLabel={fmtDay(bank?.dueDate)}
@@ -152,7 +154,7 @@ function Outcome({ title, run, currency, note, tone }) {
             gave up: a run that never clears has no finishing figure to quote. */}
         {run.totalInterest == null
           ? 'no total — it never clears'
-          : <>{fmtMoney(run.totalInterest, currency, 0)} <span>in interest</span></>}
+          : <><span className="money">{fmtMoney(run.totalInterest, currency, 0)}</span> <span>in interest</span></>}
       </div>
       {note && <div className="oc-note">{note}</div>}
     </div>
@@ -175,14 +177,16 @@ function PayoffChart({ runs, currency, height = 220 }) {
   }, [runs]);
   if (rows.length < 2) return null;
 
-  const tick = (m) => (m % 12 === 0 ? `${m / 12}y` : '');
+  const years = Math.ceil(rows.length / 12);
+  const yearStep = years > 15 ? 5 : years > 8 ? 2 : 1;
+  const tick = (m) => (m % (12 * yearStep) === 0 ? `${m / 12}y` : '');
   return (
     <>
       <ResponsiveContainer width="100%" height={height}>
         <LineChart data={rows} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
           <CartesianGrid stroke={pal.grid} vertical={false} />
           <XAxis dataKey="month" tick={{ fill: pal.muted, fontSize: 11 }} axisLine={{ stroke: pal.baseline }}
-            tickLine={false} tickFormatter={tick} interval={0} minTickGap={0} />
+            tickLine={false} tickFormatter={tick} interval={0} minTickGap={16} />
           <YAxis tick={{ fill: pal.muted, fontSize: 11 }} axisLine={false} tickLine={false}
             width={54} tickFormatter={(v) => fmtCompact(v, currency)} />
           <ReferenceLine y={0} stroke={pal.baseline} />
@@ -234,6 +238,7 @@ export default function Debt({ currency, multi = false, refreshKey }) {
   const seq = React.useRef(0);
   const load = (amount) => {
     const n = ++seq.current;
+    setError(null);
     return api(`/debt?currency=${currency}${amount != null ? `&extra=${amount}` : ''}`)
       .then((p) => {
         if (n !== seq.current) return null;
@@ -271,6 +276,11 @@ export default function Debt({ currency, multi = false, refreshKey }) {
 
   return (
     <>
+      {error && (
+        <div className="card">
+          <ErrorState what="Updating the payoff plan" error={error} onRetry={() => { setError(null); load(extra); }} />
+        </div>
+      )}
       <div className="grid3 stat-cards" style={{ marginBottom: 18 }}>
         <div className="card"><Stat label={multi ? `Owed in ${currency}` : 'Owed'} value={fmtMoneyExact(plan.total, currency)}
           sub={`${plan.accounts.filter((a) => a.balance > 0).length} balance${plan.accounts.filter((a) => a.balance > 0).length === 1 ? '' : 's'}`} /></div>
@@ -328,18 +338,18 @@ export default function Debt({ currency, multi = false, refreshKey }) {
               </div>
             </div>
             <p className="card-lede">
-              On top of {fmtMoney(plan.minimumsTotal, currency, 0)} of minimums. Whenever a debt clears, its
+              On top of <span className="money">{fmtMoney(plan.minimumsTotal, currency, 0)}</span> of minimums. Whenever a debt clears, its
               payment joins the next one in line rather than quietly disappearing into ordinary spending —
               that rolling is most of what makes a plan beat a habit.
               {/* The observed surplus comes from the server beside the suggestion.
                   Reconstructing it by doubling the suggestion back reported a
                   rounded, floored figure as if it were a thing the months showed. */}
               {plan.suggestedExtra && extra !== plan.suggestedExtra.amount && (
-                <> Your recent months left about {fmtMoney(plan.suggestedExtra.observed, currency, 0)} spare
+                <> Your recent months left about <span className="money">{fmtMoney(plan.suggestedExtra.observed, currency, 0)}</span> spare
                   {plan.suggestedExtra.debtPayments
-                    ? ` after the ${fmtMoney(plan.suggestedExtra.debtPayments, currency, 0)} a month you already pay down`
+                    ? <> after the <span className="money">{fmtMoney(plan.suggestedExtra.debtPayments, currency, 0)}</span> a month you already pay down</>
                     : ''}, so{' '}
-                  <button className="link-btn" onClick={() => applyExtra(plan.suggestedExtra.amount)}>
+                  <button className="link-btn money" onClick={() => applyExtra(plan.suggestedExtra.amount)}>
                     {fmtMoney(plan.suggestedExtra.amount, currency, 0)}
                   </button>{' '}— about half of it — is a figure you could hold to on a bad month.
                 </>
@@ -359,9 +369,9 @@ export default function Debt({ currency, multi = false, refreshKey }) {
                 of a date that reads as "debt-free". */}
             {plan.leftOut?.length > 0 && (
               <p className="hint" style={{ marginTop: 10 }}>
-                These dates cover {fmtMoney(plan.totalPlanned, currency, 0)} of the{' '}
-                {fmtMoney(plan.total, currency, 0)} you owe. Not included:{' '}
-                {plan.leftOut.map((a) => `${a.name} (${fmtMoney(a.balance, currency, 0)}, ${a.reason === 'no-rate' ? 'no interest rate yet' : 'no monthly payment yet'})`).join(', ')}.
+                These dates cover <span className="money">{fmtMoney(plan.totalPlanned, currency, 0)}</span> of the{' '}
+                <span className="money">{fmtMoney(plan.total, currency, 0)}</span> you owe. Not included:{' '}
+                <span className="money">{plan.leftOut.map((a) => `${a.name} (${fmtMoney(a.balance, currency, 0)}, ${a.reason === 'no-rate' ? 'no interest rate yet' : 'no monthly payment yet'})`).join(', ')}</span>.
                 Add the missing figure above to bring it in.
               </p>
             )}
@@ -374,18 +384,18 @@ export default function Debt({ currency, multi = false, refreshKey }) {
               <p className="debt-punch">
                 Paying minimums never clears this. Following this plan clears it in{' '}
                 <b>{duration(plan.runs.avalanche.months)}</b>, by {MONTH_LABEL(plan.runs.avalanche.freeOn)},
-                for {fmtMoney(plan.runs.avalanche.totalInterest, currency, 0)} in interest.
+                for <span className="money">{fmtMoney(plan.runs.avalanche.totalInterest, currency, 0)}</span> in interest.
               </p>
             )}
 
             {plan.extraSaves?.interest > 1 && (
               <p className="debt-punch">
                 Following this plan instead of paying minimums saves{' '}
-                <b>{fmtMoney(plan.extraSaves.interest, currency, 0)}</b> in interest
+                <b className="money">{fmtMoney(plan.extraSaves.interest, currency, 0)}</b> in interest
                 {plan.extraSaves.months ? <> and gets you out <b>{duration(plan.extraSaves.months)}</b> sooner</> : null}.
                 {plan.orderCosts?.interest > 1 && (
                   <> Paying smallest-first instead of highest-rate-first costs{' '}
-                    {fmtMoney(plan.orderCosts.interest, currency, 0)} more
+                    <span className="money">{fmtMoney(plan.orderCosts.interest, currency, 0)}</span> more
                     {plan.orderCosts.months ? ` and ${duration(plan.orderCosts.months)} longer` : ''} — worth it only if
                     it’s the version you’ll actually keep to.</>
                 )}
@@ -409,7 +419,7 @@ export default function Debt({ currency, multi = false, refreshKey }) {
                     <span className="co-n">{i + 1}</span>
                     <span className="co-name">{a.name}</span>
                     <span className="co-when">gone by {MONTH_LABEL(a.clearedOn)}</span>
-                    <span className="co-int">{fmtMoney(a.interest, currency, 0)} interest along the way</span>
+                    <span className="co-int"><span className="money">{fmtMoney(a.interest, currency, 0)}</span> interest along the way</span>
                   </div>
                 ))}
               </div>

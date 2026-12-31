@@ -172,13 +172,13 @@ export function ProfileCard({ status, onDataChanged }) {
         homeCurrency: form.homeCurrency,
         cashBuffer: form.cashBuffer,
       } });
+      setData(next);
       // The sidebar's name for this FinStore is a shell preference, not part
       // of the profile the server gates features on.
       const label = form.label.trim();
       if (label !== (status?.label && status.label !== 'FinStore' ? status.label : '')) {
         await api('/prefs', { method: 'PUT', body: { label } });
       }
-      setData(next);
       toast('Profile saved.');
       onDataChanged?.();
     } catch (e) {

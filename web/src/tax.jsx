@@ -417,18 +417,19 @@ function Checklist({ checklist, onTick, busy }) {
 
 /* -------------------------------- figures -------------------------------- */
 
-function PctInput({ value, onCommit }) {
+function PctInput({ value, onCommit, label = 'Percentage' }) {
   const [draft, setDraft] = useState(null);
   const shown = draft ?? (value == null ? '' : String(Math.round(value * 100000) / 1000));
   const commit = () => {
     if (draft == null) return;
     const n = draft.trim() === '' ? null : Number(draft.replace(/[^0-9.]/g, ''));
     setDraft(null);
-    if (n == null || Number.isFinite(n)) onCommit(n);
+    if (n == null) onCommit(null);
+    else if (Number.isFinite(n)) onCommit(n / 100);
   };
   return (
     <span className="pct-input">
-      <input type="text" inputMode="decimal" value={shown} placeholder="—"
+      <input type="text" inputMode="decimal" value={shown} placeholder="—" aria-label={label}
         onChange={(e) => setDraft(e.target.value)} onBlur={commit}
         onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setDraft(null); }} />
       <span className="pct-sym">%</span>
@@ -447,7 +448,9 @@ function Figures({ data, onSave, err }) {
           Yearly figures
           <Info>{`Published ${c.agency} figures for ${data.year}, last checked for ${data.verifiedThrough}. Type a figure to use your own; clear the box to go back.`}</Info>
         </h3>
-        <button className="link-btn" onClick={() => setOpen(!open)}>{open ? 'hide' : missing ? `show · ${missing} to check` : 'show'}</button>
+        <button className="btn small" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? 'Hide figures' : missing ? `Show figures (${missing} to check)` : 'Show figures'}
+        </button>
       </div>
       {open && (
         <>

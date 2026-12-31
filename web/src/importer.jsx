@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { api, fmtMoney, catLabel, localToday, API_HEADERS } from './api.js';
-import { Field, Chip, Stat, MoneyInput, ErrorState, fmtDate } from './ui.jsx';
+import { Field, Chip, Stat, MoneyInput, ErrorState, fmtDate, parseUtc } from './ui.jsx';
 import Select from './select.jsx';
 import { IconClose } from './icons.jsx';
 import './importer.css';
@@ -71,7 +71,7 @@ const truncate = (s, n = 28) => (s && s.length > n ? `${s.slice(0, n - 1)}…` :
 const range = (from, to) => (from && to ? (from === to ? fmtDate(from) : `${fmtDate(from)} – ${fmtDate(to)}`) : '');
 const plural = (n, one, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 // SQLite's datetime('now') is UTC; shown raw, an evening import is dated tomorrow.
-const importedOn = (ts) => fmtDate(localToday(new Date(`${String(ts).replace(' ', 'T')}Z`)));
+const importedOn = (ts) => fmtDate(localToday(parseUtc(ts)));
 const dayMonth = (iso) => (iso ? new Date(`${iso}T12:00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric' }) : '');
 
 // ---------------------------------------------------------------- pieces --
@@ -195,7 +195,7 @@ export default function CsvImport({ onDataChanged, onDone, defaultAccountId = nu
   const drySeq = useRef(0);
 
   const loadHistory = () => api('/imports').then(setHistory).catch((e) => {
-    if (e.message === '404') setStale(true);
+    if (e.status === 404) setStale(true);
     setHistory({ imports: [], accounts: [] });
   });
   useEffect(() => { loadHistory(); }, []);
@@ -234,7 +234,7 @@ export default function CsvImport({ onDataChanged, onDone, defaultAccountId = nu
       return p;
     } catch (e) {
       if (my !== previewSeq.current) return null;
-      if (e.message === '404') setStale(true);
+      if (e.status === 404) setStale(true);
       setErr(e.message);
       return null;
     } finally {
@@ -298,8 +298,8 @@ export default function CsvImport({ onDataChanged, onDone, defaultAccountId = nu
       text: file.text,
       filename: file.name,
       mapping: preview.mapping,
-      dateOrder: preview.dates.order,
-      flipSign: preview.sign.flipSign,
+      dateOrder: preview.dates?.order,
+      flipSign: preview.sign?.flipSign,
       hasHeader: preview.hasHeader,
       delimiter: preview.delimiter,
       accountValue: preview.accountValue,
@@ -364,7 +364,7 @@ export default function CsvImport({ onDataChanged, onDone, defaultAccountId = nu
   // The import routes answered 404: the server is older than this page.
   if (stale) return <div className="card"><h3>Import a CSV</h3><ErrorState what="Importing a CSV" /></div>;
 
-  const cur = (target === 'existing' ? account?.currency : fresh.currency) || preview?.suggestedAccount.currency || 'USD';
+  const cur = (target === 'existing' ? account?.currency : fresh.currency) || preview?.suggestedAccount?.currency || 'USD';
   const m = preview?.mapping;
   const twoColumns = m && m.amount == null && (m.debit != null || m.credit != null || overrides.columns);
 
@@ -391,7 +391,7 @@ export default function CsvImport({ onDataChanged, onDone, defaultAccountId = nu
             <div>
               <b>{preview.format.description}</b>
               <div className="hint">
-                {file.name} · {plural(preview.counts.readable, 'transaction')}
+                {file.name} · {plural(preview.counts.readable, preview.kind === 'holdings' ? 'holding' : 'transaction')}
                 {preview.dateRange ? ` · ${range(preview.dateRange.from, preview.dateRange.to)}` : ''}
               </div>
             </div>
@@ -791,7 +791,7 @@ function ImportResult({ result, currency, onUndo, onAnother, onDone }) {
       {result.accountCreated && !result.balances?.written && !result.balances?.balance && (
         <p className="hint">
           The file had no balances, so {result.accountName} counts as zero in your net worth for now —
-          add its current balance under “Added by you” on Connections.
+          add its current balance under “Added by you” on Accounts &amp; data.
         </p>
       )}
       {result.recategorised > 0 && <p className="hint">Your category rules were applied to the new rows.</p>}

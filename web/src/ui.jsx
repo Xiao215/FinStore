@@ -265,7 +265,8 @@ export function Info({ children, label = 'How this is worked out', align = 'left
   return (
     <span className="info" ref={ref} onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
       <button type="button" className="info-btn" aria-label={label} aria-expanded={open} aria-describedby={open ? id : undefined}
-        onClick={(e) => { e.stopPropagation(); setOpen(true); }} onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}>
+        onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }} onFocus={() => setOpen(true)}
+        onBlur={(e) => { if (!ref.current?.contains(e.relatedTarget)) setOpen(false); }}>
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
           <circle cx="12" cy="12" r="9.5" /><path d="M12 11v6" strokeLinecap="round" /><circle cx="12" cy="7.6" r="0.6" fill="currentColor" />
         </svg>
@@ -307,16 +308,8 @@ export function Stat({ label, value, sub, tone }) {
   );
 }
 
-/**
- * Month picker with step arrows — the calendar-app pattern. Adjacent months are
- * one click (the most common move by far); the dropdown stays for long jumps.
- * `months` is newest-first, so ‹ walks deeper into the list and › back out.
- */
-export function MonthNav({ months, value, onChange, minWidth = 126 }) {
-  const i = months.indexOf(value);
-  const older = i >= 0 && i < months.length - 1 ? months[i + 1] : null;
-  const newer = i > 0 ? months[i - 1] : null;
-  const Arrow = ({ target, flip, label }) => (
+function MonthArrow({ target, flip, label, onChange }) {
+  return (
     <button
       type="button" className="month-step" disabled={!target}
       title={target ? `${label}: ${fmtMonth(target)}` : ''} aria-label={label}
@@ -327,12 +320,23 @@ export function MonthNav({ months, value, onChange, minWidth = 126 }) {
         style={flip ? { transform: 'scaleX(-1)' } : undefined}><path d="M9 6l6 6-6 6" /></svg>
     </button>
   );
+}
+
+/**
+ * Month picker with step arrows — the calendar-app pattern. Adjacent months are
+ * one click (the most common move by far); the dropdown stays for long jumps.
+ * `months` is newest-first, so ‹ walks deeper into the list and › back out.
+ */
+export function MonthNav({ months, value, onChange, minWidth = 126 }) {
+  const i = months.indexOf(value);
+  const older = i >= 0 && i < months.length - 1 ? months[i + 1] : null;
+  const newer = i > 0 ? months[i - 1] : null;
   return (
     <div className="month-nav">
-      <Arrow target={older} flip label="Earlier month" />
+      <MonthArrow target={older} flip label="Earlier month" onChange={onChange} />
       <Select value={value} onChange={onChange} minWidth={minWidth}
         options={months.map((m) => ({ value: m, label: fmtMonth(m) }))} />
-      <Arrow target={newer} label="Later month" />
+      <MonthArrow target={newer} label="Later month" onChange={onChange} />
     </div>
   );
 }

@@ -21,6 +21,18 @@ const allowedHosts = (process.env.FINSTORE_ALLOWED_HOSTS || '').split(',').map((
 
 export default defineConfig({
   plugins: [react(), ...(useHttp ? [] : [basicSsl()])],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return;
+          if (id.includes('/recharts/') || id.includes('/victory-vendor/')) return 'recharts';
+          if (id.includes('/d3-') || id.includes('/lodash')) return 'charts-deps';
+          if (id.includes('/react/') || id.includes('/react-dom/') || id.includes('/scheduler/')) return 'react-vendor';
+        },
+      },
+    },
+  },
   server: {
     port: Number(process.env.FINSTORE_WEB_PORT || 4701),
     https: useHttp ? false : true,

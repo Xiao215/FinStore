@@ -25,7 +25,7 @@
 
 /* The account table scrolls sideways on a phone rather than squeezing six
    columns of money into 375 pixels. */
-.perf-table-wrap { overflow-x: auto; margin: 0 -4px; }
+.perf-table-wrap { overflow-x: auto; margin: 0 -4px; padding: 0 4px; }
 .perf-table { min-width: 620px; }
 .perf-table th.num { text-align: right; }
 .perf-table td .sub { display: block; margin-left: 0; margin-top: 1px; }

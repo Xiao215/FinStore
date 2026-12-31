@@ -81,7 +81,7 @@ function SplitEditor({ tx, onDone, onCancel }) {
         <span className="hint">{left === 0 ? 'Adds up.' : left > 0 ? `${fmtMoneyExact(left, tx.currency)} left to place` : `${fmtMoneyExact(-left, tx.currency)} too much`}</span>
       </div>
       <div className="row" style={{ gap: 8, marginTop: 8 }}>
-        <button className="btn primary" disabled={busy || left !== 0}
+        <button className="btn primary" disabled={busy || left !== 0 || !parts.every((p) => Number(p.amount) >= 0.01)}
           onClick={() => run(() => api(`/transactions/${encodeURIComponent(tx.id)}/split`, { method: 'POST', body: { parts: parts.map((p) => ({ amount: Number(p.amount), category: p.category })) } }))}>
           Split
         </button>

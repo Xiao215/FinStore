@@ -16,6 +16,24 @@ import { useToast } from './toast.jsx';
 const STALE_AFTER = { property: 365, vehicle: 180, valuable: 365, crypto: 30, investment: 30 };
 const daysSince = (d) => (d ? Math.round((Date.now() - new Date(`${d}T12:00:00`).getTime()) / 86400000) : 0);
 
+function KindGrid({ list, selected, onPick }) {
+  return (
+    <div className="kind-grid">
+      {list.map((k) => {
+        const Ico = manualIcon(k.key);
+        return (
+          <button key={k.key} type="button" className={`kind-tile${selected === k.key ? ' on' : ''}`}
+            onClick={() => onPick(k)}>
+            <Ico size={17} />
+            <span className="kt-label">{k.label}</span>
+            <span className="kt-blurb">{k.blurb}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function AddForm({ kinds, currencies, onSaved, onCancel }) {
   const [kind, setKind] = useState(null);
   const [form, setForm] = useState({
@@ -51,21 +69,10 @@ function AddForm({ kinds, currencies, onSaved, onCancel }) {
     }
   };
 
-  const KindGrid = ({ list }) => (
-    <div className="kind-grid">
-      {list.map((k) => {
-        const Ico = manualIcon(k.key);
-        return (
-          <button key={k.key} className={`kind-tile${kind === k.key ? ' on' : ''}`}
-            onClick={() => { setKind(k.key); setForm((f) => ({ ...f, subtype: k.subtypes?.[0]?.[0] || '' })); }}>
-            <Ico size={17} />
-            <span className="kt-label">{k.label}</span>
-            <span className="kt-blurb">{k.blurb}</span>
-          </button>
-        );
-      })}
-    </div>
-  );
+  const pickKind = (k) => {
+    setKind(k.key);
+    setForm((f) => ({ ...f, subtype: k.subtypes?.[0]?.[0] || '' }));
+  };
 
   return (
     <div className="manual-add">
@@ -75,9 +82,9 @@ function AddForm({ kinds, currencies, onSaved, onCancel }) {
       </div>
 
       <div className="kind-head">Things you own</div>
-      <KindGrid list={assets} />
+      <KindGrid list={assets} selected={kind} onPick={pickKind} />
       <div className="kind-head">Things you owe</div>
-      <KindGrid list={debts} />
+      <KindGrid list={debts} selected={kind} onPick={pickKind} />
 
       {chosen && (
         <div className="manual-form">
@@ -200,7 +207,7 @@ function Row({ acct, onChanged, onRemove }) {
                 <div className="val-row" key={v.date}>
                   <span>{fmtDate(v.date)}</span>
                   <span className="val-amt">{fmtMoney(v.value, acct.currency, 0)}</span>
-                  <button className="icon-btn" title="Remove this valuation"
+                  <button className="icon-btn" title="Remove this valuation" aria-label="Remove this valuation"
                     onClick={() => call(() => api(`/manual/${acct.id}/valuations/${v.date}`, { method: 'DELETE' }))}>
                     <IconTrash size={13} />
                   </button>
@@ -245,7 +252,13 @@ export default function ManualAccounts({ onDataChanged, refreshKey }) {
   const [adding, setAdding] = useState(false);
 
   const load = () => api('/manual').then(setData).catch(() => setData({ kinds: [], accounts: [], currencies: [] }));
-  useEffect(() => { load(); }, [refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    let live = true;
+    api('/manual')
+      .then((d) => { if (live) setData(d); })
+      .catch(() => { if (live) setData({ kinds: [], accounts: [], currencies: [] }); });
+    return () => { live = false; };
+  }, [refreshKey]);
 
   const changed = () => { load(); onDataChanged?.(); };
 

@@ -146,16 +146,31 @@ function LimitsPanel({ data, onSaved }) {
   );
 }
 
-export default function Retirement() {
+export default function Retirement({ onDataChanged } = {}) {
   const [data, setData] = useState(null);
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState(null);
+  const [saveErr, setSaveErr] = useState(null);
   const load = () => { setError(null); return api('/retirement').then(setData).catch(setError); };
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    let live = true;
+    setError(null);
+    api('/retirement').then((d) => { if (live) setData(d); }).catch((e) => { if (live) setError(e); });
+    return () => { live = false; };
+  }, []);
   if (error && !data) return <div className="card"><ErrorState what="Contribution room" error={error} onRetry={load} /></div>;
   if (!data) return <Loading what="contribution room" />;
 
-  const save = async (body) => setData(await api('/retirement', { method: 'POST', body }));
+  const save = async (body) => {
+    setSaveErr(null);
+    try {
+      const next = await api('/retirement', { method: 'POST', body });
+      setData(next);
+      onDataChanged?.();
+    } catch (e) {
+      setSaveErr(e.message || 'Could not save contribution settings.');
+    }
+  };
 
   if (!data.tracked) {
     return (
@@ -175,6 +190,7 @@ export default function Retirement() {
           <button className="btn" onClick={() => setEditing((v) => !v)}>{editing ? 'Done' : 'Adjust limits & amounts'}</button>
         </span>
       </div>
+      {saveErr && <p className="hint" style={{ color: 'var(--bad-text)', marginBottom: 12 }}>{saveErr}</p>}
 
       {(editing || data.limitsUnfilled.length > 0) && <LimitsPanel data={data} onSaved={load} />}
 

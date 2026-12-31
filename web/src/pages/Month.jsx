@@ -169,6 +169,7 @@ function YearView({ currency, year, onYear, refreshKey, openTx }) {
 
   const live = data.months.map((m, i) => data.totals.spend[i] != null);
   const counted = live.filter(Boolean).length || 1;
+  const hasSubs = data.categories.some((c) => c.subs.length > 0);
   const short = (m) => fmtMonth(m).split(' ')[0];
   const cell = (v, month, category, label) => (v == null
     ? <td key={month} className="num empty-cell" />
@@ -237,12 +238,12 @@ function YearView({ currency, year, onYear, refreshKey, openTx }) {
                     <tr>
                       <td>
                         <span className="ct-name">
-                          {c.subs.length ? (
+                          {hasSubs && (c.subs.length ? (
                             <button className="icon-btn ct-toggle" aria-expanded={open.has(c.category)}
                               aria-label={`Show ${c.label} sub-categories`} onClick={() => toggle(c.category)}>
                               {open.has(c.category) ? '▾' : '▸'}
                             </button>
-                          ) : <span className="ct-toggle-space" />}
+                          ) : <span className="ct-toggle-space" />)}
                           {c.label}
                         </span>
                       </td>
@@ -308,9 +309,17 @@ export default function Month({ refreshKey, status, currency, args, navSeq, onNa
     ? { kind: 'month', month: a.month } : { kind: 'this_month', month: thisMonth });
   const [period, setPeriod] = useState(() => fromArgs(args));
   const [vs, setVs] = useState({ kind: 'previous', month: shiftMonth(thisMonth, -1) });
-  const [view, setView] = useState(['year', 'review', 'flow'].includes(args?.view) ? args.view : 'table');
+  const [view, setViewState] = useState(['year', 'review', 'flow'].includes(args?.view) ? args.view : 'table');
   const [year, setYear] = useState(Number(todayIso.slice(0, 4)));
-  useEffect(() => { setPeriod(fromArgs(args)); }, [navSeq]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    setPeriod(fromArgs(args));
+    if (args?.view !== undefined) setViewState(['year', 'review', 'flow'].includes(args.view) ? args.view : 'table');
+  }, [navSeq]); // eslint-disable-line react-hooks/exhaustive-deps
+  const setView = (v) => {
+    setViewState(v);
+    const params = { ...(args || {}), view: v === 'table' ? undefined : v };
+    onNavigate?.({ page: 'Month', params }, { replace: true, keepScroll: true });
+  };
 
   const [data, setData] = useState(null);
   const [failed, setFailed] = useState(null);

@@ -134,6 +134,7 @@ export default function Sources({ status, onDataChanged, importer, refreshKey, r
           onDataChanged();
         } catch (e) {
           setMsg(`${failed}: ${e.message}`);
+          toast(`${failed}: ${e.message}`, { tone: 'bad' });
         } finally {
           hold(item.id, false);
         }

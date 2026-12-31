@@ -11,7 +11,7 @@
 .ai-answer p:last-child { margin-bottom: 0; }
 .ai-answer b { font-weight: 650; font-variant-numeric: tabular-nums; }
 
-.card h3 svg { vertical-align: -1px; margin-right: 2px; color: var(--brand); }
+.ai-story h3 > svg { vertical-align: -1px; margin-right: 2px; color: var(--brand); }
 
 /* ---------- send preview ---------- */
 .ai-backdrop {

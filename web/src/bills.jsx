@@ -134,7 +134,8 @@ export function Bills({ currency, refreshKey, onDataChanged }) {
     ended: mine.filter((s) => !s.rejected && s.status === 'ended'),
     rejected: mine.filter((s) => s.rejected),
   };
-  const shown = lists[filter];
+  const activeFilter = filter !== 'active' && !lists[filter].length ? 'active' : filter;
+  const shown = lists[activeFilter];
   // A detected stream the person also added by hand (coveredBy) is one bill:
   // the hand-added one is counted, as in the forecast.
   const outs = lists.active.filter((s) => s.direction === 'out' && !s.coveredBy);
@@ -179,10 +180,10 @@ export function Bills({ currency, refreshKey, onDataChanged }) {
           {' '}Wrong? Say so once and it stays said.
         </p>
         <div className="seg">
-          <button className={filter === 'active' ? 'active' : ''} onClick={() => setFilter('active')}>Active {lists.active.length}</button>
-          <button className={filter === 'ended' ? 'active' : ''} onClick={() => setFilter('ended')} disabled={!lists.ended.length}
+          <button className={activeFilter === 'active' ? 'active' : ''} onClick={() => setFilter('active')}>Active {lists.active.length}</button>
+          <button className={activeFilter === 'ended' ? 'active' : ''} onClick={() => setFilter('ended')} disabled={!lists.ended.length}
             title="Stopped charging on schedule: usually cancelled, sometimes a card expired and something lapsed">Stopped {lists.ended.length}</button>
-          <button className={filter === 'rejected' ? 'active' : ''} onClick={() => setFilter('rejected')} disabled={!lists.rejected.length}>Not repeating {lists.rejected.length}</button>
+          <button className={activeFilter === 'rejected' ? 'active' : ''} onClick={() => setFilter('rejected')} disabled={!lists.rejected.length}>Not repeating {lists.rejected.length}</button>
         </div>
       </div>
 
@@ -190,7 +191,7 @@ export function Bills({ currency, refreshKey, onDataChanged }) {
       {!failed && !streams && <Loading />}
       {!failed && streams && !shown.length && (
         <Empty>
-          {filter === 'active'
+          {activeFilter === 'active'
             ? <>None found yet. <Info>A charge needs three appearances on a steady rhythm to count.</Info> You can add one by hand.</>
             : 'Nothing here.'}
         </Empty>
@@ -200,7 +201,7 @@ export function Bills({ currency, refreshKey, onDataChanged }) {
           <thead>
             <tr>
               <th>Name</th><th>Every</th><th className="num">Amount</th>
-              <th className="num">Per month</th><th>{filter === 'active' ? 'Next' : 'Last seen'}</th><th className="bills-act-col" />
+              <th className="num">Per month</th><th>{activeFilter === 'active' ? 'Next' : 'Last seen'}</th><th className="bills-act-col" />
             </tr>
           </thead>
           <tbody>
@@ -224,8 +225,8 @@ export function Bills({ currency, refreshKey, onDataChanged }) {
                 <td>{s.cadenceLabel}</td>
                 <td className="num">{s.variable ? '≈ ' : ''}{fmtMoney(s.amount, s.currency)}</td>
                 <td className="num">{fmtMoney(s.monthly, s.currency)}</td>
-                <td className="bills-when" data-label={filter === 'active' ? 'next' : 'last seen'}>
-                  {filter === 'active'
+                <td className="bills-when" data-label={activeFilter === 'active' ? 'next' : 'last seen'}>
+                  {activeFilter === 'active'
                     ? <>{fmtDateShort(s.nextDate)}{s.late && <span className="sub bill-late"> late</span>}</>
                     : fmtDateShort(s.lastDate)}
                 </td>
